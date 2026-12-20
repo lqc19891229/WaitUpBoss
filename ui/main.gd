@@ -16,6 +16,7 @@ const PAGE_LEFT = Rect2(1300, 692, 64, 48)
 const PAGE_RIGHT = Rect2(1465, 692, 64, 48)
 const PAGE_SIZE = 8
 const INVENTORY = Rect2(36, 65, 226, 32)
+var market = preload("res://ui/trade_panel.gd").new()
 var arena = preload("res://ui/battle_panel.gd").new()
 var watch = preload("res://ui/alert_panel.gd").new()
 var management = preload("res://ui/management.gd").new()
@@ -219,6 +220,9 @@ func pick(index):
 		"build":
 			if game.buildings[plot] == action:
 				return
+			if not game.trade.unlocked(action):
+				market.open(self, plot, action)
+				return
 			spend(game.build_cost(action), game.build.bind(plot, action))
 			return
 		"manage":
@@ -275,6 +279,9 @@ func finish_month():
 
 
 func click(p):
+	if dialog == "trade":
+		market.click(self, p)
+		return
 	if dialog == "battle":
 		arena.click(self, p)
 		return
@@ -353,6 +360,9 @@ func click(p):
 		return
 	if row_summary(1).has_point(p):
 		show_panel("upkeep")
+		return
+	if market.ENTRY.has_point(p):
+		market.open(self)
 		return
 	if INVENTORY.has_point(p) or STOCK_BAR.has_point(p):
 		show_panel("inventory")
@@ -480,8 +490,7 @@ func _draw():
 		if change and not game.locked():
 			var tint = "90e0bc" if change > 0 else "ffb187"
 			mid(x + 132, y, 45, "%+d" % change, 17, tint)
-	box(Rect2(1195, 72, 177, 31), "355956" if hovered(STOCK_BAR) else "244b49", 7)
-	mid(1195, 87, 177, "管理库存  ›", 16, GOLD)
+	market.badge(self)
 	var pop = game.kinds.size()
 	var beds = game.pop_limit()
 	var waiting = "  ·  等候 %d" % game.waiting.size() if game.waiting else ""
@@ -498,7 +507,9 @@ func _draw():
 	draw_hand()
 	if dragging:
 		portrait(pointer.x, pointer.y, game.kinds[pressed], 34)
-	if dialog == "alert":
+	if dialog == "trade":
+		market.draw(self)
+	elif dialog == "alert":
 		watch.draw(self)
 	elif dialog in ["last_month", "defeat"]:
 		draw_calamity(preview)
@@ -854,7 +865,11 @@ func draw_workshop_choice(r, building, current):
 	hut(x + 42, y + 36, 2, building)
 	txt(x + 84, y + 24, 178, building, 22, PAPER, HORIZONTAL_ALIGNMENT_LEFT, true)
 	var price = "当前建筑" if building == current else game.material_label(cost)
-	txt(x + 84, y + 50, 178, price, 17, GOLD if game.can_afford(cost) or building == current else "ff9979")
+	if not game.trade.unlocked(building):
+		price = "需蓝图 · %d 文  ›" % game.Trade.BLUEPRINTS[building]
+		txt(x + 84, y + 50, 178, price, 17, "ffb78b")
+	else:
+		txt(x + 84, y + 50, 178, price, 17, GOLD if game.can_afford(cost) or building == current else "ff9979")
 	var routes = {}
 	for key in Village.Recipes.BUILDINGS[building]:
 		routes[Village.Recipes.BOOK[key].product] = Village.Recipes.stars(key)
@@ -878,8 +893,8 @@ func draw_dialog():
 		if row == 0:
 			title = "%s  /  %s  ·  %s" % [game.terrain[plot], "改建" if b else "选择建筑", game.site_effect(plot)]
 		hint = "现有 %d 木材、%d 木板、%d 石砖。" % [game.stock["木材"], game.stock["木板"], game.stock["石砖"]]
-		if row == 2 and not b:
-			hint += "从左向右加工。星级越高，同类产品越省料。部分副业需手动开启。"
+		if row in [1, 2] and not b:
+			hint += "点未解锁的建筑查看商路。购图后需另付建材。"
 		if b:
 			hint += "保留住户，重置为一级和默认配方，原建筑不返还材料。"
 	else:
@@ -890,7 +905,9 @@ func draw_dialog():
 		var r = choice_rect(j)
 		var x = r.position.x
 		var focus = r.has_point(pointer)
-		box(r, "385b50" if focus else "122e33", 13, GOLD if focus else "54736a", 2)
+		var locked = dialog == "build" and not game.trade.unlocked(action)
+		var shade = "263435" if locked else "122e33"
+		box(r, "385b50" if focus else shade, 13, GOLD if focus else ("906748" if locked else "54736a"), 2)
 		var name = ""
 		var label = ""
 		if dialog == "recruit":
@@ -906,7 +923,10 @@ func draw_dialog():
 			hut(x + 108, 338, row, action)
 			var cost = game.build_cost(action)
 			var price = game.material_label(cost)
-			mid(x, 379, 216, "建造  " + price, 16, GOLD if game.can_afford(cost) else "ff9979")
+			if game.trade.unlocked(action):
+				mid(x, 379, 216, "建造  " + price, 16, GOLD if game.can_afford(cost) else "ff9979")
+			else:
+				mid(x, 379, 216, "需蓝图 · %d 文  ›" % game.Trade.BLUEPRINTS[action], 17, "ffb78b")
 			name = action
 			label = game.describe(action, 0, game.site_bonus(plot))
 			if game.extra_product(plot):

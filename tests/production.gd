@@ -125,7 +125,7 @@ func test_industry():
 func test_workshop_routes():
 	var g = Fixture.village()
 	var p = g.production
-	check(g.stock["铜钱"] == 0 and g.build(14, "简易工坊"), "starter workshop without blueprints")
+	check(g.stock["铜钱"] == Village.Trade.START_MONEY and g.build(14, "简易工坊"), "starter workshop without blueprints")
 	for key in ["简锯", "刨板", "锯板"]:
 		var rank = ["简锯", "刨板", "锯板"].find(key) + 1
 		check(g.Recipes.stars(key).length() == rank, "displayed rank " + key)
@@ -173,7 +173,7 @@ func test_pottery():
 	check(preview.details[18].key == "陶封贡品" and preview.details[18].amount == 5, "fresh pottery")
 	check(preview.stock["黏土"] == 1 and preview.stock["陶器"] == 1 and preview.stock["酒水"] == 0, "clay costs")
 	check(preview.stock["贡品"] == 4 and preview.stock["灵力"] == 3, "same month offering")
-	check(g.end_turn() and g.stock == preview.stock and g.stock["铜钱"] == 0, "exact pottery settlement")
+	check(g.end_turn() and g.stock == preview.stock and g.stock["铜钱"] == Village.Trade.START_MONEY, "exact pottery settlement")
 	g.stock["木材"] = 10
 	g.production.pin(14, "烧炭")
 	g.turns = 9

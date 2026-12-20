@@ -1,5 +1,6 @@
 extends RefCounted
 
+const Trade = preload("res://game/trade.gd")
 const Alert = preload("res://game/alert.gd")
 const Seasons = preload("res://data/seasons.gd")
 const Terrain = preload("res://data/terrain.gd")
@@ -79,6 +80,7 @@ var forecast_alerts = {0: 0, 1: 0}
 var message = ""
 var active = []
 var production
+var trade
 
 
 func _init(seed_value = null):
@@ -93,6 +95,8 @@ func _init(seed_value = null):
 	for key in RESOURCES:
 		stock[key] = 0
 	stock["木材"] = 3
+	stock["铜钱"] = Trade.START_MONEY
+	trade = Trade.new(map_seed)
 	for i in BOARD_SIZE:
 		buildings.append(opening.get(i, ""))
 		tiers.append(0)
@@ -348,6 +352,9 @@ func build(i, b):
 		return false
 	if buildings[i] == b:
 		return false
+	if not trade.unlocked(b):
+		message = "还未学会建造%s，去山下商路购买蓝图。" % b
+		return false
 	var cost = build_cost(b)
 	if not pay_materials(cost):
 		return false
@@ -577,6 +584,7 @@ func end_turn():
 	stock = result.stock
 	active = result.active
 	turns += 1
+	trade.after_month(turns)
 	if result.alert_gain:
 		alert.record("季度", result.alert_gain, turns)
 	if turns % Seasons.MONTHS == 0 and not alert.besieged():
@@ -592,6 +600,8 @@ func end_turn():
 		message += "  ·  手牌小妖应急采集%s" % result.emergency
 	if result.alert_gain:
 		message += "  ·  警戒 +%d" % result.alert_gain
+	if trade.present(self):
+		message += "  ·  %s到访，仅留本月" % trade.merchant
 	if lost():
 		message = "妖村未能渡过天劫。还差 %d 灵力。" % (remaining_spirit() - stock["灵力"])
 	elif deadline_reached():

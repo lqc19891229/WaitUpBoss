@@ -19,6 +19,21 @@ func _initialize():
 	call_deferred("run")
 
 
+# 只卖实际生产的余料，攒钱买齐工业路线所需的四种图纸。
+func trade_industry(g):
+	var m = g.trade
+	if not m.present(g) or m.learned.size() == 4:
+		return
+	for key in ["木材", "石材"]:
+		var spare = g.stock[key] - (10 if key == "木材" else 8)
+		var count = mini(spare, m.maximum(g, key, false))
+		if count > 0:
+			check(m.exchange(g, key, count, false), "sell surplus " + key)
+	for b in ["锯木坊", "石匠坊", "木器坊", "酿酒坊"]:
+		if b in m.offers and g.stock["铜钱"] >= m.BLUEPRINTS[b]:
+			check(m.buy_plan(g, b), "learn " + b)
+
+
 func test_maps():
 	var seen = {}
 	var missing = {"果园": 0, "稻田": 0, "采药棚": 0, "采泥场": 0}
@@ -71,9 +86,10 @@ func test_maps():
 		var brewed = false
 		var offered = false
 		for t in 100:
-			if not g.buildings[14] and g.stock["木材"] >= 4:
+			trade_industry(g)
+			if g.trade.unlocked("锯木坊") and not g.buildings[14] and g.stock["木材"] >= 4:
 				check(g.build(14, "锯木坊"), "build sawmill")
-			if not g.buildings[15] and g.stock["木材"] >= 4:
+			if g.trade.unlocked("石匠坊") and not g.buildings[15] and g.stock["木材"] >= 4:
 				check(g.build(15, "石匠坊"), "build mason")
 			var next = 13 if g.tiers[13] < 2 else farm
 			if g.tiers[next] < 2:
@@ -84,6 +100,8 @@ func test_maps():
 					g.move_unit(3, 15 if g.buildings[15] and g.stock["石材"] >= Village.Recipes.inputs("制砖")["石材"] else mine)
 				else:
 					g.move_unit(3, 14)
+			elif not g.trade.unlocked("木器坊") or not g.trade.unlocked("酿酒坊"):
+				g.move_unit(3, mine)
 			elif not brewed:
 				# 额外做一批陈年酒。全程不向库存注入材料。
 				if not g.buildings[16] and g.stock["木板"] >= 3:
@@ -112,7 +130,7 @@ func test_maps():
 				g.unseal()
 			if g.won():
 				break
-		check(brewed and offered and g.won(), "industrial win seed %d" % n)
+		check(g.trade.learned.size() == 4 and brewed and offered and g.won(), "industrial win seed %d" % n)
 		rounds[food].append(g.turns)
 		alerts.append(g.alert.value)
 		check(g.alert.value == mini(100, g.turns / 3 * 2 + 5 + 6 + 2 + 20), "industrial alert ledger")
