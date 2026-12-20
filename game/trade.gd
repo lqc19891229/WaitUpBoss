@@ -3,10 +3,8 @@ extends RefCounted
 const Seasons = preload("res://data/seasons.gd")
 const START_MONEY = 8
 const PURSE = 32
-const BLUEPRINTS = {
-	"锯木坊": 8, "石匠坊": 8, "木器坊": 10, "酿酒坊": 12,
-	"窑场": 12, "制药坊": 10, "医馆": 10
-}
+const Buildings = preload("res://data/buildings.gd")
+const BLUEPRINTS = Buildings.BLUEPRINTS
 # 妖村的普通卖价。偏好品每份加一，商人的零售价始终高于最高收购价。
 const VALUE = {
 	"木材": 1, "石材": 1, "野果": 1, "粮食": 1, "黏土": 1,
@@ -51,11 +49,18 @@ func _init(map_seed):
 	var rng = RandomNumberGenerator.new()
 	rng.seed = hash(["market", map_seed])
 	route = MERCHANTS.keys()
-	deck = BLUEPRINTS.keys()
 	shuffle_with(route, rng)
-	shuffle_with(deck, rng)
+	# 村落、工坊、灵境各留一种蓝图到其他局，保留首访建材保障。
 	var starter = ["锯木坊", "石匠坊"][rng.randi_range(0, 1)]
-	deck.erase(starter)
+	for row in [1, 2, 3]:
+		var pool = []
+		for b in Buildings.OPTIONS[row]:
+			if b in BLUEPRINTS and b != starter:
+				pool.append(b)
+		shuffle_with(pool, rng)
+		pool.pop_back()
+		deck.append_array(pool)
+	shuffle_with(deck, rng)
 	deck.push_front(starter)
 	prepare(0)
 
@@ -78,7 +83,7 @@ func prepare(turn):
 	goods = MERCHANTS[merchant].goods.duplicate()
 	money = PURSE
 	offers.clear()
-	# 每季前移三张。跳过已购图纸，前三次来访覆盖全部七种。
+	# 每季前移三张。跳过已购图纸，前三次来访覆盖本局九种。
 	var start = (turn / Seasons.MONTHS) * 3
 	for i in deck.size():
 		var b = deck[(start + i) % deck.size()]
@@ -99,6 +104,16 @@ func present(game):
 
 func unlocked(b):
 	return b not in BLUEPRINTS or b in learned
+
+
+func source(b):
+	if b not in BLUEPRINTS:
+		return "开局可建"
+	if b in learned:
+		return "已获蓝图"
+	if b not in deck:
+		return "本局不售"
+	return "商路有售" if b in offers else "等待轮换"
 
 
 func price(key, buying):

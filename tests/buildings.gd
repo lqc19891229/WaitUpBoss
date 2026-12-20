@@ -6,7 +6,9 @@ const Main = preload("res://ui/main.gd")
 const Management = preload("res://ui/management.gd")
 const YIELDS = {
 	"伐木": [3, 4, 5], "采果": [3, 4, 5], "采石": [2, 3, 4], "采药": [2, 3, 4],
-	"种粮": [3, 5, 6], "炊饭": [6, 7, 7], "烤山果": [5, 6, 6], "灵草饭": [7, 8, 9],
+	"种粮": [3, 5, 6], "炊饭": [6, 7, 8], "烤山果": [6, 7, 8], "灵草饭": [9, 10, 11],
+	"精炊饭": [6, 8, 10], "炭烤山果": [6, 8, 10], "山珍宴": [6, 7, 8], "灵膳": [3, 4, 5],
+	"仙酿大典": [7, 8, 9], "仙酿": [3, 4, 5], "金丹": [5, 6, 7], "草丹": [3, 4, 5],
 	"锯板": [2, 3, 4], "制砖": [2, 3, 4], "制桶": [3, 4, 5],
 	"采泥": [3, 4, 5], "简锯": [2, 3, 4], "简砌": [2, 3, 4], "简桶": [3, 4, 5],
 	"刨板": [2, 3, 4], "烧砖": [2, 3, 4], "拼桶": [3, 4, 5], "闷炭": [2, 3, 4],
@@ -75,7 +77,7 @@ func test_production():
 					if r.has("material"):
 						inputs[r.material] = [0, 4, 3, 2][r.stars]
 					if tier == 2 and key in ["炊饭", "烤山果", "米酒", "果酒"]:
-						inputs["粮食" if key in ["炊饭", "米酒"] else "野果"] = 2
+						inputs["粮食" if key in ["炊饭", "米酒"] else "野果"] = 3 if key in ["炊饭", "烤山果"] else 2
 					for resource in g.stock:
 						g.stock[resource] = inputs.get(resource, 0)
 					# 在无季节修正的月份检查配方表的基础值。
@@ -130,16 +132,16 @@ func test_safeguards():
 	check(g.build(9, "招妖幡"), "banner setup")
 	g.stock["木板"] = 1000
 	g.stock["野果"] = 111
-	check(g.build(9, "住房") and g.stock["木板"] == 998, "convert with large inventory")
+	check(g.build(9, "简陋住房") and g.stock["木板"] == 998, "convert with large inventory")
 	check(g.demolish(9) and g.stock["木板"] == 999 and g.stock["野果"] == 111, "refund above old limits")
-	g.build(9, "住房")
+	g.build(9, "简陋住房")
 	g.move_unit(1, 9)
 	g.stock["灵力"] = 100
 	for j in 3:
 		g.unseal()
 	check(g.kinds.size() == 7 and not g.demolish(9), "protect occupied beds")
-	check(g.buildings[9] == "住房" and g.slots[9] == 1 and 1 not in g.hand, "failed recall")
-	g.build(10, "住房")
+	check(g.buildings[9] == "简陋住房" and g.slots[9] == 1 and 1 not in g.hand, "failed recall")
+	g.build(10, "简陋住房")
 	check(g.demolish(9) and 1 in g.hand, "safe after expanding")
 	g.unseal()
 	g.unseal()
@@ -152,18 +154,20 @@ func test_safeguards():
 	for j in 2:
 		supply(g)
 		g.upgrade(13)
-	g.stock["粮食"] = 2
+	g.stock["粮食"] = 3
 	g.production.reserve["粮食"] = 1
 	check(not g.simulate().possible, "max tier respects reserves")
-	g.stock["粮食"] = 3
+	g.stock["粮食"] = 4
 	g.production.plans[13].limits["熟食"] = 6
-	check(g.simulate().details[13].amount == 7, "upgraded batch may exceed target")
+	check(g.simulate().details[13].amount == 8, "upgraded batch may exceed target")
 	g.production.plans[13].limits["熟食"] = 7
 	g.end_turn()
-	check(g.stock["粮食"] == 1 and g.stock["熟食"] == 3, "reduced inputs with reserve, then four meals")
+	check(g.stock["粮食"] == 1 and g.stock["熟食"] == 4, "reduced inputs with reserve, then four meals")
 
 
 func choose(ui, action):
+	if ui.dialog == "build":
+		ui.click(ui.catalog.tab_rect(ui.game.Buildings.group(action, ui.game.trade)).get_center())
 	var index = ui.choices.find(action)
 	check(index >= 0, ui.dialog + " offers " + action)
 	if index >= 0:

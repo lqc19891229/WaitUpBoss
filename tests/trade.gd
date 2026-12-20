@@ -48,7 +48,7 @@ func test_visits():
 				for b in m.offers:
 					plans[b] = true
 				if t == 6:
-					check(plans.size() == 7, "first three visits show all plans")
+					check(plans.size() == 9, "first three visits show all plans")
 			else:
 				var before = snapshot(g)
 				check(not m.exchange(g, "木材", 1, false), "absent seller")
@@ -118,17 +118,17 @@ func test_blueprints():
 		g.stock[key] = 60
 	var before = snapshot(g)
 	for b in Trade.BLUEPRINTS:
-		var i = 8 if b == "医馆" else 14
+		var i = g.row_start(g.Buildings.region(b)) + 2
 		check(not g.build(i, b) and not g.build(13, b), "locked construction and conversion " + b)
 		if b not in m.offers or Trade.BLUEPRINTS[b] > 8:
 			check(not m.buy_plan(g, b), "unavailable or unaffordable")
-	check(not m.buy_plan(g, "厨房") and snapshot(g) == before, "locked operations atomic")
+	check(not m.buy_plan(g, "简易厨房") and snapshot(g) == before, "locked operations atomic")
 	var plan = m.offers[0]
 	var offerings = m.offers.duplicate()
 	check(m.buy_plan(g, plan) and m.unlocked(plan) and g.stock["铜钱"] == 0, "learn plan")
 	check(m.money == 40 and m.offers == offerings and g.alert.value == 0 and g.turns == 0, "fixed offer slots")
-	g.stock["铜钱"] = 100
-	check(not m.buy_plan(g, plan) and g.stock["铜钱"] == 100, "no duplicates")
+	g.stock["铜钱"] = 200
+	check(not m.buy_plan(g, plan) and g.stock["铜钱"] == 200, "no duplicates")
 	check(g.build(14, plan) and g.build(13, plan) and g.stock["木材"] == 52, "reusable but costs materials")
 	check(g.demolish(14) and m.unlocked(plan), "demolish keeps knowledge")
 	g.move_unit(0, g.buildings.find("伐木场"))
@@ -141,8 +141,8 @@ func test_blueprints():
 		if t % 3 == 0:
 			for b in m.offers:
 				check(b not in m.learned, "new offers exclude learned plans")
-	check(m.learned.size() == 7 and m.offers.is_empty(), "all plans learned")
-	check(g.build(8, "医馆"), "advanced village building unlocked")
+	check(m.learned.size() == 9 and m.offers.is_empty(), "all plans learned")
+	check(g.build(8, "医馆" if "医馆" in m.deck else "食堂"), "advanced village building unlocked")
 	for end in ["win", "defeat"]:
 		g = Village.new(37)
 		if end == "win":
@@ -180,6 +180,7 @@ func test_ui():
 	var m = g.trade
 	var plan = m.offers[0]
 	ui.click(ui.tile(14).get_center())
+	ui.click(ui.catalog.tab_rect(2).get_center())
 	await repaint(ui)
 	ui.click(ui.choice_rect(ui.choices.find(plan)).get_center())
 	await repaint(ui)

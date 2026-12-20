@@ -75,7 +75,7 @@ func test_board():
 	g.stock["木材"] = 10
 	check(not g.build(9, "仓库") and g.stock["木材"] == 10, "retired building unavailable")
 	g.stock["木板"] = 18
-	check(g.build(9, "住房") and g.pop_limit() == 8, "passive housing")
+	check(g.build(9, "简陋住房") and g.pop_limit() == 8, "passive housing")
 	check(not g.upgrade(9) and g.stock["木板"] == 16, "bricks required, planks retained")
 	g.stock["石砖"] = 8
 	check(g.upgrade(9) and g.pop_limit() == 10, "upgrade housing")
@@ -133,7 +133,7 @@ func test_recruit():
 	check(g.waiting.size() == 3 and g.kinds.size() == 6, "seals at full pop")
 	g.stock["木板"] = 8
 	g.stock["石砖"] = 1
-	g.build(10, "住房")
+	g.build(10, "简陋住房")
 	check(g.kinds.size() == 8 and g.waiting.size() == 1, "fill beds")
 	g.move_unit(1, 10)
 	check(g.kinds.size() == 9 and not g.waiting, "rabbit bonus")
@@ -142,7 +142,7 @@ func test_recruit():
 	g.upgrade(10)
 	g.move_unit(1, -1)
 	check(g.pop_limit() == 10 and 1 in g.hand, "recall after upgrade")
-	check(not g.build(10, "招妖幡") and g.buildings[10] == "住房", "keep enough housing")
+	check(not g.build(10, "招妖幡") and g.buildings[10] == "简陋住房", "keep enough housing")
 
 
 func run():
@@ -160,7 +160,7 @@ func run():
 	ui.click(ui.tile(9).get_center())
 	ui.queue_redraw()
 	await process_frame
-	check(ui.choices == ["住房", "招妖幡", "医馆"], "village build menu")
+	check(ui.choices == ["简陋住房", "招妖幡"], "village build menu")
 	ui.click(ui.choice_rect(ui.choices.find("招妖幡")).get_center())
 	check(ui.game.buildings[9] == "招妖幡", "build via board")
 	ui.click(ui.card(ui.game.hand.find(1)).get_center())
@@ -214,7 +214,7 @@ func run():
 	ui.game.stock["木板"] = 5
 	ui.game.stock["石砖"] = 1
 	ui.click(ui.tile(10).get_center())
-	ui.click(ui.choice_rect(ui.choices.find("住房")).get_center())
+	ui.click(ui.choice_rect(ui.choices.find("简陋住房")).get_center())
 	ui.click(ui.tile(10).get_center())
 	ui.click(ui.choice_rect(ui.choices.find("升级")).get_center())
 	check(ui.game.pop_limit() == 10, "upgrade via board")

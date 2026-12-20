@@ -240,12 +240,13 @@ func hut(x, y, row, building):
 		line(x - 22, y - 11, x, y - 26, accent, 5)
 		line(x, y - 26, x + 22, y - 11, accent, 5)
 	line(x - 25, y + 23, x + 25, y + 23, "88634c", 4)
-	if building == "医馆":
-		symbol(x, y - 7, "药品")
+	var icons = {"医馆": "药品", "食堂": "熟食", "灵膳坊": "熟食", "仙酿坊": "酒水", "炼丹房": "灵草"}
+	if building in icons:
+		symbol(x, y - 7, icons[building])
 	elif building == "简易工坊":
 		line(x - 10, y + 4, x + 7, y - 16, "faca7e", 5)
 		line(x - 1, y - 21, x + 13, y - 10, "c0d4e3", 9)
-	elif building != "住房":
+	elif building != "简陋住房":
 		var recipe = Village.Recipes.BUILDINGS[building][0]
 		symbol(x, y - 7, Village.Recipes.BOOK[recipe].product)
 

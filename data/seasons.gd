@@ -13,12 +13,14 @@ const OUTPUT = {
 	"果园": [0, 2, 1, -2],
 	"稻田": [1, 0, 2, -2],
 	"采药棚": [2, 1, 0, -1],
-	"厨房": [0, 0, 1, 0],
+	"简易厨房": [0, 0, 1, 0],
 	"酿酒坊": [0, 0, 1, 0]
 }
 
 
 static func bonus(building, season):
+	if building == "大厨房":
+		building = "简易厨房"
 	return OUTPUT[building][season] if building in OUTPUT else 0
 
 

@@ -76,11 +76,14 @@ func protected_spend(stock, cost):
 	return "   /   ".join(warnings)
 
 
-func meal_count(stock, cost):
+func meal_count(stock, cost, sharing):
 	var count = 0
 	for food in FOODS:
 		if edible[food]:
-			count += stock[food] - cost.get(food, 0)
+			var left = stock[food] - cost.get(food, 0)
+			count += left
+			if food == "熟食":
+				count += mini(left, sharing)
 	return count
 
 
@@ -92,7 +95,7 @@ func at_target(stock, product, local_limit = 0):
 
 
 # 纯计算。只以传入的临时库存为准，试算失败不会预扣任何材料。
-func inspect_batch(stock, key, tier, bonus, limit, mouths):
+func inspect_batch(stock, key, tier, bonus, limit, mouths, sharing):
 	var r = Recipes.BOOK[key]
 	var product = r.product
 	var cost = Recipes.inputs(key, tier)
@@ -111,8 +114,8 @@ func inspect_batch(stock, key, tier, bonus, limit, mouths):
 		if stock[k] - cost[k] < reserve[k]:
 			return {"reason": "保留" + k}
 	if product == "贡品" and protect_meals:
-		var available = meal_count(stock, {})
-		if meal_count(stock, cost) < mini(available, mouths):
+		var available = meal_count(stock, {}, sharing)
+		if meal_count(stock, cost, sharing) < mini(available, mouths):
 			return {"reason": "优先留饭"}
 	return {"reason": "", "amount": amount, "cost": cost}
 
@@ -125,7 +128,7 @@ func apply_batch(stock, key, batch):
 
 
 # 每个生产建筑每次只做一批。为面板同时计算所有路线的阻塞原因。
-func plan_step(stock, i, tier, bonus, staffed, mouths, weather):
+func plan_step(stock, i, tier, bonus, staffed, mouths, weather, sharing):
 	var plan = plans[i]
 	var step = {"key": "", "amount": 0, "status": "", "reasons": {}}
 	if plan.paused:
@@ -136,7 +139,7 @@ func plan_step(stock, i, tier, bonus, staffed, mouths, weather):
 	for key in plan.order:
 		var product = Recipes.BOOK[key].product
 		var adjustment = bonus + Recipes.weather_bonus(key, weather)
-		var batch = inspect_batch(stock, key, tier, adjustment, plan.limits.get(product, 0), mouths)
+		var batch = inspect_batch(stock, key, tier, adjustment, plan.limits.get(product, 0), mouths, sharing)
 		var blocked = batch.reason
 		if key in plan.disabled:
 			blocked = "已禁用"
@@ -168,7 +171,7 @@ func emergency_resource(game):
 # 生产结束后才从临时库存扣口粮和燃料。无有效生产时只显示需求。
 func upkeep(game, stock, possible, due, mouths):
 	var result = {
-		"need": mouths, "fed": 0, "used": {},
+		"need": mouths, "fed": 0, "used": {}, "shared": 0,
 		"fuel": 0, "due": due, "wood": 0, "coal": 0,
 		"medicine": 0, "relief": 0, "next_penalty": penalty
 	}
@@ -177,6 +180,9 @@ func upkeep(game, stock, possible, due, mouths):
 	for food in FOODS:
 		if not edible[food]:
 			continue
+		if food == "熟食":
+			result.shared = mini(mini(stock[food], game.shared_meals()), mouths / 2)
+			result.fed += result.shared
 		var amount = mini(stock[food], mouths - result.fed)
 		if amount > 0:
 			stock[food] -= amount
@@ -217,6 +223,7 @@ func upkeep(game, stock, possible, due, mouths):
 # 一次全村试算。按资源流向结算，同阶段按格号排序。
 func simulate(game):
 	var calendar = game.calendar()
+	var sharing = game.shared_meals()
 	var meals = game.kinds.size() + calendar.weather.food
 	var stock = game.stock.duplicate()
 	var fired = []
@@ -250,7 +257,7 @@ func simulate(game):
 			continue
 		var bonus = game.worker_bonus(i) + game.site_bonus(i)
 		bonus += game.output_bonus(game.buildings[i], calendar)
-		var step = plan_step(stock, i, game.tiers[i], bonus, game.slots[i] >= 0, meals, calendar.weather)
+		var step = plan_step(stock, i, game.tiers[i], bonus, game.slots[i] >= 0, meals, calendar.weather, sharing)
 		step.extra = ""
 		details[i] = step
 		if not step.key:

@@ -45,15 +45,23 @@ func effect(g, b, key, tier, bonus):
 	return value
 
 
-func hint(g, i):
-	var b = g.buildings[i]
+func hint_for_helper(g, b):
 	match b:
-		"住房":
+		"简陋住房":
 			return "建成即生效。兔子精入驻可再增加 1 个床位。"
+		"食堂":
+			return "每份分餐熟食可喂饱两只小妖。小鼠精入驻可多分 1 份，多座食堂可叠加。"
 		"医馆":
 			return "缺粮或缺燃料时自动用药一次，白蛇精入驻可多抵 1 点减产。保留的药品不动用。"
 		"招妖幡":
 			return "粮食和野果可以混用。额外支付 %d 酒水，候选全部为进阶小妖。" % g.WINE
+	return ""
+
+
+func hint(g, i):
+	var b = g.buildings[i]
+	if b in g.HELPERS:
+		return hint_for_helper(g, b)
 	if i < g.MOUNTAIN_SIZE:
 		return "%s  ·  可建%s。拆除或搬迁后保留地形。" % [g.site_effect(i), "、".join(g.options_at(i))]
 	var plan = g.production.plans[i]
@@ -101,12 +109,12 @@ func draw(ui):
 		var key = keys[j]
 		var y = top + 176 + j * 48
 		ui.box(Rect2(278, y - 22, 1044, 44), DARK, 7)
-		ui.txt(297, y, 182, key + "  " + Recipes.stars(key) if row == 2 else key, 19, ui.PAPER, HORIZONTAL_ALIGNMENT_LEFT, true)
+		ui.txt(297, y, 182, key + "  " + Recipes.stars(key) if key in Recipes.BOOK else key, 19, ui.PAPER, HORIZONTAL_ALIGNMENT_LEFT, true)
 		ui.txt(493, y, 365, effect(g, b, key, left, total) + extra, 18, ui.MUTE if full else ui.PAPER)
 		ui.mid(865, y, 42, "→", 21, ui.GOLD)
 		ui.txt(927, y, 376, effect(g, b, key, right, total) + extra, 18, JADE)
 	var note = hint(g, i)
-	if b == "住房" and not full and g.waiting and not g.alert.besieged():
+	if b == "简陋住房" and not full and g.waiting and not g.alert.besieged():
 		note = "升级后接引 %d 只小妖，每只入村另加 1 点警戒。" % mini(g.waiting.size(), g.BEDS[tier + 1] - g.BEDS[tier])
 	var modifiers = g.modifier_label(b, g.calendar())
 	if modifiers:

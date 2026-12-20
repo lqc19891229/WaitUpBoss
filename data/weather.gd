@@ -7,9 +7,10 @@ const BENEFITS = [
 	["春雨绵绵", "百花齐放"], ["雨水充沛", "草木繁茂"],
 	["五谷丰登", "秋高气爽"], ["暖冬", "灵气涌动"]
 ]
-const MOUNTAIN = ["伐木场", "采石场", "果园", "稻田", "采药棚", "采泥场"]
-const WORKSHOPS = ["厨房", "酿酒坊", "锯木坊", "石匠坊", "木器坊", "简易工坊", "窑场", "制药坊"]
-const SHRINES = ["贡品坊", "祭坛"]
+const Buildings = preload("res://data/buildings.gd")
+const MOUNTAIN = Buildings.OPTIONS[0]
+const WORKSHOPS = Buildings.OPTIONS[2]
+const SHRINES = Buildings.OPTIONS[3]
 const PRODUCERS = MOUNTAIN + WORKSHOPS + SHRINES
 # 未指定季节的高阶天气可跨季出现。全村额外口粮按月计，不按人口倍增。
 const RULES = {
@@ -41,7 +42,7 @@ const RULES = {
 
 	"九天雷劫": {"tier": 4, "effect": "工坊、灵境 −1", "group": WORKSHOPS + SHRINES},
 	"千里冰封": {"tier": 4, "season": 3, "effect": "后山 −1、需热 +2", "group": MOUNTAIN, "fuel": 2},
-	"天狗食日": {"tier": 4, "effect": "贡品 −1、灵力 −2", "output": {"贡品坊": -1, "祭坛": -2}},
+	"天狗食日": {"tier": 4, "effect": "贡品 −1、灵力 −2", "group": SHRINES, "output": {"祭坛": -2}},
 	"天地异变": {"tier": 4, "effect": "所有生产 −1", "group": PRODUCERS},
 	"三昧真火": {"tier": 4, "effect": "需热 +3、口粮 +2", "fuel": 3, "food": 2}
 }
@@ -63,7 +64,8 @@ static func report(name, season, base_fuel, alert):
 	var rule = RULES[name]
 	var output = rule.get("output", {}).duplicate()
 	for building in rule.get("group", []):
-		output[building] = rule.get("change", -1)
+		if building not in output:
+			output[building] = rule.get("change", -1)
 	var fuel = base_fuel + rule.get("fuel", 0)
 	return {
 		"name": name, "season": season, "fuel": fuel, "food": rule.get("food", 0),
@@ -103,7 +105,9 @@ static func calamity(left, season, base_fuel):
 		for building in WORKSHOPS:
 			output[building] = -1
 	if stage >= 2:
-		output["贡品坊"] = -1
+		for b in SHRINES:
+			if b != "祭坛":
+				output[b] = -1
 	return {
 		"name": "九重天劫", "season": season, "fuel": base_fuel, "food": 0,
 		"effect": FINAL[stage], "output": output, "adverse": true,

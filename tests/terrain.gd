@@ -65,7 +65,12 @@ func test_maps():
 		for b in missing:
 			if b not in available:
 				missing[b] += 1
-		if n >= 100:
+		# 这条专精路线需要四张指定蓝图。全种子的基础通关另见 basic.gd。
+		var eligible = true
+		for plan in ["锯木坊", "石匠坊", "木器坊", "酿酒坊"]:
+			if plan not in g.trade.deck:
+				eligible = false
+		if alerts.size() >= 100 or not eligible:
 			continue
 		for b in ["果园", "稻田"]:
 			if b not in available:
@@ -80,7 +85,7 @@ func test_maps():
 		check(g.build(mine, "采石场"), "build quarry")
 		g.move_unit(0, g.buildings.find("伐木场"))
 		g.move_unit(1, farm)
-		g.move_unit(2, g.buildings.find("厨房"))
+		g.move_unit(2, g.buildings.find("简易厨房"))
 		g.move_unit(3, mine)
 		g.production.reserve["木材"] = 2
 		var brewed = false
@@ -134,6 +139,7 @@ func test_maps():
 		rounds[food].append(g.turns)
 		alerts.append(g.alert.value)
 		check(g.alert.value == mini(100, g.turns / 3 * 2 + 5 + 6 + 2 + 20), "industrial alert ledger")
+	check(alerts.size() == 100, "100 full industrial runs")
 	print("通关警戒范围 ", alerts.min(), "–", alerts.max())
 	for start in rounds:
 		print(start, " turns: ", rounds[start].min(), "–", rounds[start].max())

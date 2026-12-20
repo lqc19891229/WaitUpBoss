@@ -106,7 +106,7 @@ func calendar(ui):
 		ui.txt(258, 649, 1080, "天劫含本月还剩 %d 个月，共需 %d 份口粮和 %d 点热力维持篝火。" % [
 			cal.final_left, g.kinds.size() * cal.final_left, cal.final_fuel
 		], 20, GOLD)
-		ui.txt(258, 693, 1080, "首月后山减产，次月工坊也减产，末月再影响贡品坊。每批减 1，祭坛不受天劫影响。", 17, MUTE)
+		ui.txt(258, 693, 1080, "首月后山减产，次月工坊也减产，末月再影响制贡建筑。每批减 1，祭坛不受天劫影响。", 17, MUTE)
 		return
 	var months = cal.winter_months
 	var period = "整个冬季" if cal.until_winter else "从本月到冬末"
@@ -148,7 +148,7 @@ func inventory(ui):
 		ui.txt(257, 464, 1080, "产业用途", 21, GOLD, HORIZONTAL_ALIGNMENT_LEFT, true)
 		var notes = [
 			"黏土   ·   在黏土滩或河谷建采泥场。窑场和石匠坊可用黏土烧陶。",
-			"陶器   ·   贡品坊可用 1 陶器和 2 酒水制作陶封贡品，一级基础产量为 5。",
+			"陶器   ·   简易贡品坊可用 1 陶器和 2 酒水制作陶封贡品，一级基础产量为 5。",
 			"木炭   ·   1 炭供 3 热力，篝火优先烧整份炭，余量用木材补足，缺木时再添炭。",
 			"药品   ·   短缺时医馆自动用药，减轻下月减产。木炭和药品都会留足最低保留量。"
 		]
@@ -176,7 +176,7 @@ func upkeep(ui):
 		button(ui, Rect2(x + 202, 208, 134, 40), "允许食用" if on else "禁止食用", ["food", key], on)
 		ui.txt(x + 24, 287, 307, "预计吃掉 %d 份    ·    剩余 %d 份" % [n.used.get(key, 0), forecast.stock[key]], 18, JADE if on else MUTE)
 	button(ui, Rect2(249, 350, 208, 45), "优先留饭  ·  " + ("开" if prod.protect_meals else "关"), ["protect"], prod.protect_meals)
-	ui.txt(480, 372, 865, "开启时，贡品坊会为全村留足允许食用的口粮，余粮不足时改试其他配方。", 18, CREAM)
+	ui.txt(480, 372, 865, "开启时，制贡建筑会为全村留足允许食用的口粮，余粮不足时改试其他配方。", 18, CREAM)
 	var cal = forecast.calendar
 	ui.box(Rect2(248, 421, 1104, 122), DARK, 12)
 	ui.txt(269, 453, 280, cal.date + "  ·  " + cal.name, 19, GOLD)
@@ -202,6 +202,8 @@ func upkeep(ui):
 		rule += "  没有伐木场时留出 3 木重建。"
 	ui.txt(269, 486, 1055, rule, 17, MUTE)
 	var consumption = "本月篝火消耗 %d 木材、%d 木炭" % [n.wood, n.coal]
+	if n.shared:
+		consumption += "   ·   食堂分餐 %d 份，节省 %d 熟食" % [n.shared, n.shared]
 	if n.medicine:
 		consumption += "   ·   医馆消耗 %d 药品，抵消 %d 点减产" % [n.medicine, n.relief]
 	elif "医馆" in g.buildings:
@@ -214,7 +216,7 @@ func upkeep(ui):
 	ui.txt(258, 570, 1080, now + "    →    " + upcoming, 21, warn if n.next_penalty else JADE)
 	ui.txt(258, 607, 1080, "缺口粮、缺燃料各使下回合工坊和灵境每批减产 1，最低产 1。补足后下一回合恢复。后山不受短缺影响。", 18, CREAM)
 	ui.txt(258, 646, 1080, "开工前库存低于下列数值时暂停对应建筑。0 表示不限，无稻田的村庄建议保持粮食不限。", 17, MUTE)
-	ui.txt(258, 693, 245, "贡品坊  ·  粮食低于", 19, GOLD)
+	ui.txt(258, 693, 245, "制贡  ·  粮食低于", 19, GOLD)
 	stepper(ui, 489, 693, prod.stop_below["粮食"], "threshold", "粮食")
 	ui.txt(830, 693, 245, "工坊  ·  木材低于", 19, GOLD)
 	stepper(ui, 1080, 693, prod.stop_below["木材"], "threshold", "木材")
@@ -263,7 +265,7 @@ func workshop(ui):
 	var selected = step.key if step.key else (plan.fixed if plan.fixed else plan.order[0])
 	var product = Recipes.BOOK[selected].product
 	ui.txt(270, 225, 510, "全村库存  ·  %s    %d → %d" % [product, g.stock[product], simulation.stock[product]], 19, JADE)
-	var context = g.site_effect(i) if row == 0 else "后山  →  工坊  →  贡品坊  →  祭坛"
+	var context = g.site_effect(i) if row == 0 else "后山  →  工坊  →  制贡  →  祭坛"
 	var adjustment = g.output_bonus(b, simulation.calendar)
 	var modifiers = g.modifier_label(b, simulation.calendar)
 	if modifiers:
@@ -287,7 +289,7 @@ func workshop(ui):
 		ui.box(
 			Rect2(248, y - spacing / 2 + 1, 1104, spacing - 2), "214f49" if used else DARK, 9, JADE if used else "345555"
 		)
-		ui.mid(249, y, 56, Recipes.stars(key) if row == 2 else str(j + 1), 16, GOLD, true)
+		ui.mid(249, y, 56, Recipes.stars(key) if Recipes.stars(key) else str(j + 1), 16, GOLD, true)
 		ui.txt(305, y, 96, key, 19, CREAM, HORIZONTAL_ALIGNMENT_LEFT, true)
 		var weather = Recipes.weather_bonus(key, simulation.calendar.weather)
 		var cut = prod.penalty if row > 0 else 0

@@ -176,9 +176,9 @@ func draw_order(ui, m, here):
 
 func draw_plans(ui, m, here):
 	var g = ui.game
-	ui.txt(892, 475, 529, "建筑蓝图   /   已学 %d 项，共 %d 项" % [m.learned.size(), Trade.BLUEPRINTS.size()], 21, ui.GOLD, HORIZONTAL_ALIGNMENT_LEFT, true)
+	ui.txt(892, 475, 529, "建筑蓝图   /   已获 %d 张，本局共 %d 张" % [m.learned.size(), m.deck.size()], 21, ui.GOLD, HORIZONTAL_ALIGNMENT_LEFT, true)
 	if not m.offers:
-		ui.mid(887, 594, 548, "全部蓝图已学会，本局可重复建造。", 20, JADE)
+		ui.mid(887, 594, 548, "本局商路的蓝图已集齐，可重复建造。", 20, JADE)
 	for j in m.offers.size():
 		var b = m.offers[j]
 		var y = 505 + j * 78
@@ -189,11 +189,11 @@ func draw_plans(ui, m, here):
 		if not known and not ok:
 			price = "%d 文 · 差 %d" % [cost, cost - g.stock["铜钱"]] if here else "蓝图 %d 文" % cost
 		ui.box(Rect2(888, y, 548, 70), DARK, 10, ui.GOLD if b == focus_plan else "41615c")
-		ui.hut(935, y + 35, 1 if b == "医馆" else 2, b)
+		ui.hut(935, y + 35, g.Buildings.region(b), b)
 		ui.txt(981, y + 21, 91, b, 20, ui.PAPER, HORIZONTAL_ALIGNMENT_LEFT, true)
 		ui.txt(1075, y + 21, 185, "建造 " + g.material_label(g.build_cost(b)), 16, ui.GOLD)
-		var desc = "用药缓解下月减产"
-		if b in g.Recipes.BUILDINGS:
+		var desc = g.Buildings.TIPS.get(b, "")
+		if not desc and b in g.Recipes.BUILDINGS:
 			desc = "  ".join(g.Recipes.products(g.Recipes.BUILDINGS[b]))
 		ui.txt(981, y + 48, 277, desc, 16, ui.MUTE)
 		button(ui, ["plan", b], Rect2(1274, y + 12, 144, 46), price, ok, ok)
@@ -215,7 +215,7 @@ func execute(ui, action):
 		"close":
 			ui.dismiss()
 			if origin_plot >= 0:
-				ui.open_build(origin_plot)
+				ui.open_build(origin_plot, 1 if m.unlocked(focus_plan) else 2)
 		"side":
 			buying = action[1]
 			selected = m.goods.keys()[0] if buying else Trade.MERCHANTS[m.merchant].wants[0]

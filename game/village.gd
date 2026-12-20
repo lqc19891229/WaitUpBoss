@@ -1,5 +1,6 @@
 extends RefCounted
 
+const Buildings = preload("res://data/buildings.gd")
 const Trade = preload("res://game/trade.gd")
 const Alert = preload("res://game/alert.gd")
 const Seasons = preload("res://data/seasons.gd")
@@ -7,21 +8,7 @@ const Terrain = preload("res://data/terrain.gd")
 const MOUNTAIN_SIZE = 8
 const COLS = 5
 const BOARD_SIZE = MOUNTAIN_SIZE + 3 * COLS
-const BUILD_COST = 3
-# 后山与厨房只需基础木材，锯木坊、石匠坊不依赖其自身产品。
-const SPECIAL_COSTS = {
-	"锯木坊": {"木材": 4},
-	"石匠坊": {"木材": 4},
-	"窑场": {"木板": 2, "石砖": 2},
-	"制药坊": {"木板": 2, "石砖": 1},
-	"医馆": {"木板": 3, "石砖": 1},
-	"住房": {"木板": 2},
-	"招妖幡": {"木板": 3},
-	"木器坊": {"木板": 3},
-	"酿酒坊": {"木板": 3, "石砖": 2},
-	"贡品坊": {"木板": 4, "石砖": 2},
-	"祭坛": {"木板": 4, "石砖": 4}
-}
+const BUILD_COST = Buildings.BASE_COST
 const UPGRADE_COST = [{"木板": 3, "石砖": 1}, {"木板": 5, "石砖": 3}]
 const SOURCES = {
 	"木材": "在松树林建伐木场", "石材": "在岩石群建采石场",
@@ -35,13 +22,8 @@ const RESOURCES = [
 	"野果", "粮食", "熟食", "酒水", "贡品", "灵力",
 	"黏土", "陶器", "木炭", "药品", "铜钱"
 ]
-const ROWS = [["后山", "采集"], ["村落", "保障"], ["工坊", "加工"], ["灵境", "供奉"]]
-const OPTIONS = [
-	["伐木场", "果园", "稻田", "采石场", "采药棚", "采泥场"],
-	["住房", "招妖幡", "医馆"],
-	["厨房", "酿酒坊", "锯木坊", "石匠坊", "木器坊", "简易工坊", "窑场", "制药坊"],
-	["贡品坊", "祭坛"]
-]
+const ROWS = Buildings.ROWS
+const OPTIONS = Buildings.OPTIONS
 const Recipes = preload("res://data/recipes.gd")
 const Production = preload("res://game/production.gd")
 const BEDS = [2, 4, 6]
@@ -51,11 +33,11 @@ const COSTS = [10, 15, 20, 25, 30]
 const VOICE = ["塔底传来微弱的鼾声……", "小的们，本王醒啦！", "看见了！是咱们的村子。", "再加把劲，锁链松了。", "只剩最后一层了！", "哈哈哈，本王回来了！"]
 const YAO = ["野猪妖", "兔子精", "狸猫妖", "狐狸精", "黑熊精", "松鼠妖", "小鼠精", "白蛇精"]
 const FUR = ["bd795b", "f5e4ce", "bb7f49", "ec7945", "765347", "d4914c", "93abb8", "85cca0"]
-const JOB = ["伐木场", "稻田", "酿酒坊", "祭坛", "采石场", "果园", "厨房", "采药棚"]
-const HELPERS = {"住房": 1, "招妖幡": 3, "医馆": 7}
-const BONUS = {"住房": 1, "招妖幡": 1, "医馆": 1}
-const MEDICINE_COST = [3, 2, 1]
-const OPENING = {13: "厨房", 18: "贡品坊", 19: "祭坛"}
+const JOB = ["伐木场", "稻田", "酿酒坊", "祭坛", "采石场", "果园", "简易厨房", "采药棚"]
+const HELPERS = Buildings.HELPERS
+const BONUS = Buildings.BONUS
+const MEDICINE_COST = Buildings.MEDICINE_COST
+const OPENING = {13: "简易厨房", 18: "简易贡品坊", 19: "祭坛"}
 
 var terrain = []
 var map_seed
@@ -91,10 +73,13 @@ func _init(seed_value = null):
 	opening[terrain.find("松树林")] = "伐木场"
 	var food = Terrain.SITES[landscape.food].options[0]
 	opening[terrain.find(landscape.food)] = food
-	message = "本局有%s。先派去伐木场、%s和厨房。建采石场，再用简易工坊制作木板和石砖。" % [landscape.food, food]
+	message = "本局有%s。先派去伐木场、%s和简易厨房。建采石场，再用简易工坊制作木板和石砖。" % [landscape.food, food]
 	for key in RESOURCES:
 		stock[key] = 0
 	stock["木材"] = 3
+	# 普通春季果园只产 3 果，补齐第一批烤山果。
+	if food == "果园":
+		stock["野果"] = 1
 	stock["铜钱"] = Trade.START_MONEY
 	trade = Trade.new(map_seed)
 	for i in BOARD_SIZE:
@@ -242,6 +227,8 @@ func job_row(kind):
 
 func specialty(kind):
 	var job = JOB[kind]
+	if kind == 6:
+		return "两种厨房 +1  /  食堂 +1"
 	var products = Recipes.products(Recipes.BUILDINGS[job])
 	var label = job + " · " + (products[0] if products.size() == 1 else "产量") + " +1"
 	for b in HELPERS:
@@ -256,14 +243,23 @@ func worker_bonus(i):
 		return 0
 	var kind = kinds[slots[i]]
 	if b in Recipes.BUILDINGS:
-		return int(JOB[kind] == b)
+		return int(JOB[kind] == b or (kind == 6 and b == "大厨房"))
 	return BONUS[b] if HELPERS[b] == kind else 0
+
+
+# 食堂每月把有限份熟食分给两只小妖。多座食堂的份数相加。
+func shared_meals():
+	var total = 0
+	for i in range(row_start(1), row_start(2)):
+		if buildings[i] == "食堂":
+			total += tiers[i] + 1 + worker_bonus(i)
+	return total
 
 
 func pop_limit(excluded = -1):
 	var total = BASE_POP
 	for i in buildings.size():
-		if i != excluded and buildings[i] == "住房":
+		if i != excluded and buildings[i] == "简陋住房":
 			total += BEDS[tiers[i]] + worker_bonus(i)
 	return total
 
@@ -276,8 +272,10 @@ func housing_error(excluded = -1):
 
 func describe(b, tier = 0, bonus = 0):
 	match b:
-		"住房":
+		"简陋住房":
 			return "人口上限 +%d" % (BEDS[tier] + bonus)
+		"食堂":
+			return "每月 %d 熟食可分餐" % (tier + 1 + bonus)
 		"医馆":
 			return "%d 药抵 %d 减产" % [MEDICINE_COST[tier], 1 + bonus]
 		"招妖幡":
@@ -317,7 +315,7 @@ func move_building(source, target):
 
 func build_cost(b):
 	# 每座建筑独立累计投入，升级不能改写其他建筑的价格或返还量。
-	return SPECIAL_COSTS.get(b, {"木材": BUILD_COST}).duplicate()
+	return Buildings.cost(b)
 
 
 static func material_label(cost, available = {}):
@@ -353,7 +351,7 @@ func build(i, b):
 	if buildings[i] == b:
 		return false
 	if not trade.unlocked(b):
-		message = "还未学会建造%s，去山下商路购买蓝图。" % b
+		message = "还未学会建造%s，去山下商路购买蓝图。" % b if b in trade.deck else "%s蓝图本局不售。" % b
 		return false
 	var cost = build_cost(b)
 	if not pay_materials(cost):
@@ -613,7 +611,7 @@ func unseal():
 	if finished():
 		return
 	if stock["灵力"] < COSTS[level]:
-		message = "还差 %d 灵力。贡品坊制作贡品，祭坛消耗贡品获得灵力。" % (COSTS[level] - stock["灵力"])
+		message = "还差 %d 灵力。在灵境制作贡品，再派小妖到祭坛供奉。" % (COSTS[level] - stock["灵力"])
 		return
 	stock["灵力"] -= COSTS[level]
 	level += 1

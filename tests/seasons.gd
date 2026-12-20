@@ -72,7 +72,7 @@ func check_yields():
 			var preview = g.simulate()
 			check(preview.details[i].amount == outputs[i][season], g.buildings[i] + preview.calendar.name)
 			if i == 13 or i == 14:
-				var grain_used = 3 if i == 13 else 7  # 厨房先吃熟食，酒坊需另留 4 粮。
+				var grain_used = 4 if i == 13 else 7  # 厨房先吃熟食，酒坊需另留 4 粮。
 				check(preview.delta["粮食"] == -grain_used, "recipe and ration order")
 				g.production.penalty = 2
 				check(g.simulate().details[i].amount == maxi(1, outputs[i][season] - 2), "shortage floor")

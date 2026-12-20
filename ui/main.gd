@@ -15,7 +15,8 @@ const PAY = Rect2(570, 500, 460, 52)
 const PAGE_LEFT = Rect2(1300, 692, 64, 48)
 const PAGE_RIGHT = Rect2(1465, 692, 64, 48)
 const PAGE_SIZE = 8
-const INVENTORY = Rect2(36, 65, 226, 32)
+const INVENTORY = Rect2(36, 65, 108, 32)
+var catalog = preload("res://ui/catalog.gd").new()
 var market = preload("res://ui/trade_panel.gd").new()
 var arena = preload("res://ui/battle_panel.gd").new()
 var watch = preload("res://ui/alert_panel.gd").new()
@@ -78,8 +79,8 @@ func visible_cards():
 func choice_rect(index):
 	if dialog == "manage":
 		return management.buttons[choices[index]]
-	if dialog == "build" and choices.size() > 5:
-		return Rect2(229 + (index % 4) * 288, 282 + (index / 4) * 109, 278, 100)
+	if dialog == "build":
+		return catalog.card(index)
 	return Rect2(800 - choices.size() * 115 + index * 230 + 7, 298, 216, 175)
 
 
@@ -202,11 +203,9 @@ func drop(id, p):
 	clear_selection()
 
 
-func open_build(i):
-	plot = i
-	dialog = "build"
-	choices = game.options_at(i).duplicate()
-	clear_selection()
+func open_build(i, section = 0):
+	show_panel("build", i)
+	catalog.tab(self, section)
 
 
 func manage(i):
@@ -221,7 +220,10 @@ func pick(index):
 			if game.buildings[plot] == action:
 				return
 			if not game.trade.unlocked(action):
-				market.open(self, plot, action)
+				if action in game.trade.deck:
+					market.open(self, plot, action)
+				else:
+					catalog.open(self, plot, action)
 				return
 			spend(game.build_cost(action), game.build.bind(plot, action))
 			return
@@ -279,6 +281,10 @@ func finish_month():
 
 
 func click(p):
+	if dialog in ["build", "catalog"]:
+		catalog.click(self, p)
+		queue_redraw()
+		return
 	if dialog == "trade":
 		market.click(self, p)
 		return
@@ -363,6 +369,9 @@ func click(p):
 		return
 	if market.ENTRY.has_point(p):
 		market.open(self)
+		return
+	if catalog.ENTRY.has_point(p):
+		catalog.open(self)
 		return
 	if INVENTORY.has_point(p) or STOCK_BAR.has_point(p):
 		show_panel("inventory")
@@ -476,7 +485,9 @@ func _draw():
 	line(0, 105, 1600, 105, "44615a")
 	txt(35, 35, 275, "大王，等我！", 37, GOLD, HORIZONTAL_ALIGNMENT_LEFT, true)
 	box(INVENTORY, "43655a" if hovered(INVENTORY) else "244b49", 7, "537a6a")
-	mid(36, 81, 226, "全村库存  ·  口粮与篝火  ›", 16, PAPER)
+	mid(36, 81, 108, "全村库存  ›", 16, PAPER)
+	box(catalog.ENTRY, "43655a" if hovered(catalog.ENTRY) else "244b49", 7, "537a6a")
+	mid(151, 81, 111, "建筑图鉴  ›", 16, GOLD)
 	draw_calendar(preview.calendar)
 	for k in Village.RESOURCES.size():
 		var key = Village.RESOURCES[k]
@@ -507,7 +518,9 @@ func _draw():
 	draw_hand()
 	if dragging:
 		portrait(pointer.x, pointer.y, game.kinds[pressed], 34)
-	if dialog == "trade":
+	if dialog in ["build", "catalog"]:
+		catalog.draw(self)
+	elif dialog == "trade":
 		market.draw(self)
 	elif dialog == "alert":
 		watch.draw(self)
@@ -664,8 +677,8 @@ func draw_row(row, preview):
 				mid(x, y + 48, 185, "移到这里", 19, GOLD)
 			elif focus or first_plot:
 				mid(x, y + 21, 185, "＋", 26, GOLD if focus else "76968b")
-				mid(x, y + 49, 185, ["", "住房 / 招募 / 医馆", "选择加工建筑", "贡品坊 / 祭坛"][row], 18, MUTE)
-				var price = ["", "2 木板起", "查看 %d 种工坊" % Village.OPTIONS[2].size(), "4 木板 + 2 石砖起"][row]
+				mid(x, y + 49, 185, ["", "住房 / 招募 / 保障", "选择加工建筑", "制贡 / 祭坛"][row], 18, MUTE)
+				var price = ["", "2 木板起", "查看 %d 种工坊" % Village.OPTIONS[2].size(), "查看 %d 种建筑" % Village.OPTIONS[3].size()][row]
 				mid(x, y + 76, 185, price, 16, GOLD)
 			else:
 				mid(x, y + 44, 185, "＋", 32, "597c73")
@@ -854,103 +867,33 @@ func draw_hand():
 		box(Rect2(x + 9, 834, 163, 34), INK, 8)
 		mid(x + 9, 851, 163, game.specialty(id), 17, tone)
 	if game.hand.size() > 0 and game.hand.size() <= 5:
-		txt(1198, 796, 343, "原料 → 贡品坊 → 祭坛 → 灵力", 18, PAPER)
+		txt(1198, 796, 343, "原料 → 制贡 → 祭坛 → 灵力", 18, PAPER)
 		txt(1198, 837, 343, "点「四季历」查看天气与过冬用量。", 17, MUTE)
-
-
-func draw_workshop_choice(r, building, current):
-	var x = r.position.x
-	var y = r.position.y
-	var cost = game.build_cost(building)
-	hut(x + 42, y + 36, 2, building)
-	txt(x + 84, y + 24, 178, building, 22, PAPER, HORIZONTAL_ALIGNMENT_LEFT, true)
-	var price = "当前建筑" if building == current else game.material_label(cost)
-	if not game.trade.unlocked(building):
-		price = "需蓝图 · %d 文  ›" % game.Trade.BLUEPRINTS[building]
-		txt(x + 84, y + 50, 178, price, 17, "ffb78b")
-	else:
-		txt(x + 84, y + 50, 178, price, 17, GOLD if game.can_afford(cost) or building == current else "ff9979")
-	var routes = {}
-	for key in Village.Recipes.BUILDINGS[building]:
-		routes[Village.Recipes.BOOK[key].product] = Village.Recipes.stars(key)
-	var labels = []
-	for product in routes:
-		labels.append(product + routes[product])
-	mid(x + 7, y + 80, 264, "  ".join(labels), 16, MUTE)
 
 
 func draw_dialog():
 	draw_rect(Rect2(0, 0, 1600, 900), Color("081a20d9"))
 	box(Rect2(198, 201, 1204, 459), "1c3c3d", 20, "967b50", 2)
-	var b = game.buildings[plot]
-	var title = ""
-	var hint = ""
-	var row = Village.row_of(plot)
-	if dialog == "build":
-		title = Village.ROWS[row][0] + "   /   选择建筑"
-		if b:
-			title = "改建「%s」  /  选择新建筑" % b
-		if row == 0:
-			title = "%s  /  %s  ·  %s" % [game.terrain[plot], "改建" if b else "选择建筑", game.site_effect(plot)]
-		hint = "现有 %d 木材、%d 木板、%d 石砖。" % [game.stock["木材"], game.stock["木板"], game.stock["石砖"]]
-		if row in [1, 2] and not b:
-			hint += "点未解锁的建筑查看商路。购图后需另付建材。"
-		if b:
-			hint += "保留住户，重置为一级和默认配方，原建筑不返还材料。"
-	else:
-		title = "美酒招募   /   选择一位进阶小妖" if with_wine else "招妖幡   /   选择一位新伙伴"
+	var title = "美酒招募   /   选择一位进阶小妖" if with_wine else "招妖幡   /   选择一位新伙伴"
 	mid(300, 250, 1000, title, 28, GOLD, true)
 	for j in choices.size():
 		var action = choices[j]
 		var r = choice_rect(j)
 		var x = r.position.x
 		var focus = r.has_point(pointer)
-		var locked = dialog == "build" and not game.trade.unlocked(action)
-		var shade = "263435" if locked else "122e33"
-		box(r, "385b50" if focus else shade, 13, GOLD if focus else ("906748" if locked else "54736a"), 2)
-		var name = ""
-		var label = ""
-		if dialog == "recruit":
-			if action >= 4:
-				txt(x + 12, 320, 48, "进阶", 16, GOLD)
-			portrait(x + 108, 352, action, 36)
-			name = Village.YAO[action]
-			label = game.specialty(action)
-		elif dialog == "build":
-			if row == 2:
-				draw_workshop_choice(r, action, b)
-				continue
-			hut(x + 108, 338, row, action)
-			var cost = game.build_cost(action)
-			var price = game.material_label(cost)
-			if game.trade.unlocked(action):
-				mid(x, 379, 216, "建造  " + price, 16, GOLD if game.can_afford(cost) else "ff9979")
-			else:
-				mid(x, 379, 216, "需蓝图 · %d 文  ›" % game.Trade.BLUEPRINTS[action], 17, "ffb78b")
-			name = action
-			label = game.describe(action, 0, game.site_bonus(plot))
-			if game.extra_product(plot):
-				label += " + 1灵草"
-			if action == "贡品坊":
-				var recipes = Village.Recipes.BUILDINGS[action]
-				label = "%d 种配方 · %s" % [recipes.size(), Village.Recipes.BOOK[recipes[0]].product]
-			if b == action:
-				label = "当前建筑"
-		mid(x + 8, 410, 200, name, 23, PAPER, true)
-		mid(x + 8, 448, 200, label, 17, MUTE)
-	if dialog == "recruit":
-		var pay = game.payment(fruit_first, with_wine)
-		box(PAY, "3a5f54" if PAY.has_point(pointer) else INK, 9, "719586")
-		var ingredients = "%d 粮食 + %d 野果" % [pay["粮食"], pay["野果"]]
-		if with_wine:
-			ingredients += " + %d 酒水" % pay["酒水"]
-		mid(570, 526, 460, ingredients + "   /   点击切换优先项", 18, PAPER)
-	else:
-		mid(315, 525, 970, hint, 18, MUTE)
+		box(r, "385b50" if focus else "122e33", 13, GOLD if focus else "54736a", 2)
+		if action >= 4:
+			txt(x + 12, 320, 48, "进阶", 16, GOLD)
+		portrait(x + 108, 352, action, 36)
+		mid(x + 8, 410, 200, Village.YAO[action], 23, PAPER, true)
+		mid(x + 8, 448, 200, game.specialty(action), 17, MUTE)
+	var pay = game.payment(fruit_first, with_wine)
+	box(PAY, "3a5f54" if PAY.has_point(pointer) else INK, 9, "719586")
+	var ingredients = "%d 粮食 + %d 野果" % [pay["粮食"], pay["野果"]]
+	if with_wine:
+		ingredients += " + %d 酒水" % pay["酒水"]
+	mid(570, 526, 460, ingredients + "   /   点击切换优先项", 18, PAPER)
 	if not game.alert.besieged():
-		var impact = "小妖入村，警戒 +1" if dialog == "recruit" else ("改建不增加警戒" if b else "新建建筑，警戒 +1")
-		if dialog == "build" and "住房" in choices and game.waiting:
-			impact += "。住房接引等候的小妖，每只另加 1 点。"
-		mid(380, 564, 840, impact, 17, GOLD)
+		mid(380, 564, 840, "小妖入村，警戒 +1", 17, GOLD)
 	box(BACK, "43655c" if BACK.has_point(pointer) else "2e504d", 10)
 	mid(681, 610, 238, "取消    Esc", 18)
