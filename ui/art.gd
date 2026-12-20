@@ -231,7 +231,7 @@ func tower(x, y, level, stage):
 	dot(x + 234, y + 44, 31, "edf6ff" if season_index == 3 and stage < 4 else "ffe3a7")
 	for i in 18:
 		dot(x + 12 + (i * 73) % 322, y + 7 + (i * 37) % 54, 1, "ffe5ae")
-	# 警戒升高时天边逐渐积云，围剿时两侧出现天兵的战旗。
+	# 警戒升高时天边逐渐积云，满警戒时天雷落在塔侧。
 	for i in stage:
 		var u = x + [47, 301, 98, 252, 147][i]
 		var v = y + [33, 24, 16, 47, 34][i]
@@ -251,13 +251,11 @@ func tower(x, y, level, stage):
 				poly(sx, sy + 7 * t, [0, -14, w * 0.65, -1, 0, -5, -w * 0.65, -1], "c1deef")
 			elif season_index == 2:
 				poly(sx, sy + 7 * t, [0, -14, w, 6, -w, 6], "bd693d")
-	if stage >= 4:
+	if stage == 5:
 		for d in [-1, 1]:
-			var u = x + 177 + d * 84
-			line(u, y + 37, u, y + 99, GOLD, 2)
-			dot(u, y + 37, 3, GOLD)
-			poly(u, y + 42, [0, 0, d * 35, 4, d * 26, 15, d * 35, 26, 0, 22], "ac3c32")
-			mid(u + d * 14 - 10, y + 54, 20, "天", 14, GOLD, true)
+			var u = x + 173 + d * 102
+			poly(u, y, [0, 22, 18, 22, 2, 45, 13, 45, -19, 84, -4, 53, -17, 53], "ffbe7a")
+			poly(u, y, [4, 22, 14, 22, -2, 48, 7, 48, -15, 78, -1, 51, -12, 51], "fffadd")
 	var cx = x + 173
 	line(cx, y + 9, cx, y + 32, GOLD, 2)
 	dot(cx, y + 9, 3, GOLD)

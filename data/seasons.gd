@@ -23,7 +23,7 @@ static func bonus(building, season):
 
 
 # 以已结算月数作为唯一时钟。第一回合的 elapsed 为 0。
-static func calendar(elapsed: int, map_seed):
+static func calendar(elapsed: int, map_seed, forecast_alerts, deadline):
 	var month = elapsed % YEAR + 1
 	var season = (month - 1) / MONTHS
 	var year = elapsed / YEAR + 1
@@ -31,22 +31,40 @@ static func calendar(elapsed: int, map_seed):
 	var winter_months = mini(MONTHS, YEAR + 1 - month)
 	var index = elapsed / MONTHS
 	var following = (season + 1) % NAMES.size()
-	var weather = Weather.forecast(map_seed, index, season, FUEL[season])
-	var forecast = Weather.forecast(map_seed, index + 1, following, FUEL[following])
-	# 春夏只显示常规估算，秋季起按已知的冬季天气计算。
-	var winter_rate = FUEL[WINTER]
-	if season == WINTER:
-		winter_rate = weather.fuel
-	elif following == WINTER:
-		winter_rate = forecast.fuel
+	var weather
+	var forecast
+	var left = deadline - elapsed
+	if left < 1 or left > Weather.Alert.GRACE:
+		left = 0
+	if left:
+		weather = Weather.calamity(left, season, FUEL[season])
+		forecast = {}
+		if left > 1:
+			var next = ((elapsed + 1) % YEAR) / MONTHS
+			forecast = Weather.calamity(left - 1, next, FUEL[next])
+	else:
+		weather = Weather.forecast(map_seed, index, season, FUEL[season], forecast_alerts.get(index, 0))
+		forecast = Weather.forecast(map_seed, index + 1, following, FUEL[following], forecast_alerts.get(index + 1, 0))
+	# 春夏只显示常规估算。天劫期间改算最后几个月的总消耗，可能跨季。
+	var winter = {}
+	if not left:
+		if season == WINTER:
+			winter = weather
+		elif following == WINTER:
+			winter = forecast
+	var final_fuel = 0
+	for offset in left:
+		final_fuel += FUEL[((elapsed + offset) % YEAR) / MONTHS]
 	return {
 		"year": year, "month": month, "season": season,
 		"date": "第 %d 年 · %d 月" % [year, month],
 		"name": NAMES[season] + "季",
 		"weather": weather, "forecast": forecast,
 		"remaining": MONTHS - elapsed % MONTHS,
-		"fuel": weather.fuel, "winter_known": until_winter <= MONTHS,
+		"fuel": weather.fuel, "winter_known": not winter.is_empty(),
+		"final_left": left, "final_fuel": final_fuel,
 		"until_winter": maxi(0, until_winter),
 		"winter_months": winter_months,
-		"winter_fuel": winter_months * winter_rate
+		"winter_food_extra": winter_months * winter.get("food", 0),
+		"winter_fuel": winter_months * winter.get("fuel", FUEL[WINTER])
 	}

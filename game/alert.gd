@@ -28,7 +28,7 @@ func left(turns):
 	return maxi(0, deadline - turns)
 
 
-# 只在实际发生的操作后记账。触发围剿的那次结算不占用宽限期。
+# 只在实际发生的操作后记账。触发天劫的那次结算不占用宽限期。
 func record(source, points, turns):
 	if besieged():
 		return
@@ -41,7 +41,7 @@ func record(source, points, turns):
 
 func hide_error(year):
 	if besieged():
-		return "围剿已经开始，无法隐匿。"
+		return "天劫已经开始，无法隐匿。"
 	if hidden_year == year:
 		return "本年已隐匿，次年 1 月恢复。"
 	if value == 0:

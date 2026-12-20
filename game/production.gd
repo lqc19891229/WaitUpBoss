@@ -163,8 +163,7 @@ func emergency_resource(game):
 
 
 # 生产结束后才从临时库存扣口粮和燃料。无有效生产时只显示需求。
-func upkeep(game, stock, possible, due):
-	var mouths = game.kinds.size()
+func upkeep(game, stock, possible, due, mouths):
 	var result = {
 		"need": mouths, "fed": 0, "used": {},
 		"fuel": 0, "due": due, "next_penalty": penalty
@@ -190,6 +189,7 @@ func upkeep(game, stock, possible, due):
 # 一次全村试算。按资源流向结算，同阶段按格号排序。
 func simulate(game):
 	var calendar = game.calendar()
+	var meals = game.kinds.size() + calendar.weather.food
 	var stock = game.stock.duplicate()
 	var fired = []
 	var details = {}
@@ -222,7 +222,7 @@ func simulate(game):
 			continue
 		var bonus = game.worker_bonus(i) + game.site_bonus(i)
 		bonus += game.output_bonus(game.buildings[i], calendar)
-		var step = plan_step(stock, i, game.tiers[i], bonus, game.slots[i] >= 0, game.kinds.size())
+		var step = plan_step(stock, i, game.tiers[i], bonus, game.slots[i] >= 0, meals)
 		step.extra = ""
 		details[i] = step
 		if not step.key:
@@ -239,7 +239,7 @@ func simulate(game):
 			output[extra] = output.get(extra, 0) + 1
 			step.extra = extra
 	var possible = gathered or not fired.is_empty()
-	var needs = upkeep(game, stock, possible, calendar.fuel)
+	var needs = upkeep(game, stock, possible, calendar.fuel, meals)
 	var delta = {}
 	var terms = []
 	for key in stock:

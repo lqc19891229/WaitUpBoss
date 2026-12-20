@@ -424,14 +424,26 @@ func draw_calendar(cal):
 	for j in 2:
 		var report = cal.weather if j == 0 else cal.forecast
 		var x = 562 + j * 343
-		var color = weather_color(report)
 		line(x, y - 11, x, y + 11, "56736d")
-		mid(x + 6, y, 57, "当前" if j == 0 else "下季", 17, MUTE)
+		if j == 1 and game.locked():
+			var end = "天劫已结束" if game.lost() else "灵力已足  ·  立即解封"
+			mid(x + 8, y, 328, "大王归来" if game.won() else end, 18, GOLD, true)
+			continue
+		if not report:
+			mid(x + 8, y, 328, "最后一月  ·  立即解封", 18, GOLD, true)
+			continue
+		var color = weather_color(report)
+		var label = "下月" if cal.final_left else "下季"
+		mid(x + 6, y, 57, "当前" if j == 0 else label, 17, MUTE)
 		mid(x + 64, y, 90, report.name, 19, color, true)
 		mid(x + 157, y, 177, report.effect, 17, PAPER)
 	line(1248, y - 11, 1248, y + 11, "56736d")
 	var countdown = "距入冬 %d 个月" % cal.until_winter
-	if not cal.until_winter:
+	if game.locked():
+		countdown = "本局结束" if game.finished() else "结算结束"
+	elif cal.final_left:
+		countdown = "天劫剩余 %d 个月" % cal.final_left
+	elif not cal.until_winter:
 		countdown = "余下冬季需 %d 木" % cal.winter_fuel
 	elif cal.until_winter == 1:
 		countdown = "下月入冬 · 备 %d 木" % cal.winter_fuel
@@ -483,7 +495,7 @@ func _draw():
 	if dialog == "alert":
 		watch.draw(self)
 	elif dialog in ["last_month", "defeat"]:
-		draw_siege(preview)
+		draw_calamity(preview)
 	elif dialog in ["production", "inventory", "upkeep", "calendar"]:
 		panel.draw(self)
 	elif dialog == "manage":
@@ -686,15 +698,15 @@ func draw_row(row, preview):
 		mid(x + 9, y + 77, 167, label + "  ›", 16, color)
 
 
-func draw_siege(preview):
+func draw_calamity(preview):
 	var lost = game.lost()
 	draw_rect(Rect2(0, 0, 1600, 900), Color("091c22de"))
 	box(Rect2(467, 282, 666, 305), "402e32", 20, "ef9479", 2)
-	mid(480, 340, 640, "妖村失守" if lost else "围剿将至  ·  最后一个月", 34, GOLD, true)
+	mid(480, 340, 640, "妖村覆灭" if lost else "九重天劫  ·  最后一个月", 34, GOLD, true)
 	var missing = game.remaining_spirit() - (game.stock if lost else preview.stock)["灵力"]
 	var note = "按当前安排，结算后仍差 %d 灵力，妖村将失守。" % missing
 	if lost:
-		note = "%s，天兵攻破妖村。解开 %d 层，还差 %d 灵力。" % [game.calendar().date, game.level, missing]
+		note = "%s，妖村未能渡过天劫。解开 %d 层，还差 %d 灵力。" % [game.calendar().date, game.level, missing]
 	mid(492, 400, 616, note, 20, PAPER)
 	var hint = "可以返回棋盘，调整岗位或祭坛配方。" if not lost else "下次可在警戒达到 100 前隐匿妖气，争取更多时间。"
 	mid(492, 440, 616, hint, 17, MUTE)
@@ -717,7 +729,7 @@ func draw_seals(preview):
 		box(Rect2(dx, 437, 51, 32), GOLD if level > j else INK, 8, GOLD if on else "47635c")
 		mid(dx, 453, 51, Village.SEALS[j], 17, INK if level > j else PAPER if on else MUTE)
 	if game.finished():
-		mid(x, 495, 354, "大王重获自由！" if game.won() else "妖村失守", 26, GOLD, true)
+		mid(x, 495, 354, "大王重获自由！" if game.won() else "妖村覆灭", 26, GOLD, true)
 		box(SEAL, GOLD)
 		mid(x, SEAL.get_center().y, 354, "再建一座村庄", 23, INK, true)
 		return
@@ -736,7 +748,7 @@ func draw_seals(preview):
 		var arrival = game.kinds.size() < game.pop_limit()
 		var gain = game.Alert.SEALS[level] + int(arrival)
 		if game.alert.value + gain >= game.Alert.LIMIT:
-			label += "  ·  触发围剿"
+			label += "  ·  触发天劫"
 		else:
 			label += "  ·  " + ("含入村 " if arrival else "") + "警戒 +%d" % gain
 	mid(x + 26, SEAL.get_center().y, 302, label, 20, INK if ready else MUTE, true)
@@ -749,7 +761,7 @@ func draw_seals(preview):
 	if game.alert.besieged():
 		end_label += "  ·  还差 %d 灵力" % maxi(0, game.remaining_spirit() - got)
 	elif preview.alert_gain and game.alert.value + preview.alert_gain == game.Alert.LIMIT:
-		end_label += "  ·  触发围剿"
+		end_label += "  ·  触发天劫"
 	mid(x + 26, 613, 302, end_label, 24, tint, true)
 	var summary = "%d 座开工  ·  净变化  贡品 %+d  灵力 %+d" % [
 		preview.active.size(), preview.delta["贡品"], preview.delta["灵力"]

@@ -339,7 +339,7 @@ func test_targets():
 	p.targets["熟食"] = 20
 	var result = g.simulate()
 	check(result.details[13].amount == 6 and result.details[14].status == "已达目标", "shared target")
-	check(result.stock["粮食"] == g.stock["粮食"] + 1, "skipped batch spends nothing")
+	check(result.stock["粮食"] == g.stock["粮食"] + result.outputs[0]["粮食"] - 3, "only the first kitchen spends grain")
 	g = Fixture.village()
 	g.move_unit(0, 19)
 	g.stock["贡品"] = 1

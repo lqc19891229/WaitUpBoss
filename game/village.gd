@@ -69,6 +69,8 @@ var candidates = []
 var alert = Alert.new()
 var level = 0
 var turns = 0
+# 季序从零起算。开局发布春、夏两季，之后每次换季只发布下一个新预报。
+var forecast_alerts = {0: 0, 1: 0}
 var message = ""
 var active = []
 var production
@@ -121,7 +123,7 @@ func options_at(i):
 
 func calendar():
 	# 结局界面停在最后一次结算的月份。
-	return Seasons.calendar(maxi(0, turns - int(locked())), map_seed)
+	return Seasons.calendar(maxi(0, turns - int(locked())), map_seed, forecast_alerts, alert.deadline)
 
 
 func output_bonus(b, cal = null):
@@ -567,6 +569,8 @@ func end_turn():
 	turns += 1
 	if result.alert_gain:
 		alert.record("季度", result.alert_gain, turns)
+	if turns % Seasons.MONTHS == 0 and not alert.besieged():
+		forecast_alerts[turns / Seasons.MONTHS + 1] = alert.value
 	message = "%s  ·  口粮 %d/%d  ·  篝火 %d/%d 木  |  %s" % [
 		result.calendar.date, needs.fed, needs.need, needs.fuel, needs.due, result.label
 	]
@@ -577,9 +581,9 @@ func end_turn():
 	if result.alert_gain:
 		message += "  ·  警戒 +%d" % result.alert_gain
 	if lost():
-		message = "天兵攻破妖村，未能救出大王。还差 %d 灵力。" % (remaining_spirit() - stock["灵力"])
+		message = "妖村未能渡过天劫。还差 %d 灵力。" % (remaining_spirit() - stock["灵力"])
 	elif deadline_reached():
-		message = "天兵已至！灵力足够，立即解开剩余封印，救出大王。"
+		message = "天劫已至！灵力足够，立即解开剩余封印，救出大王。"
 	return true
 
 
@@ -599,6 +603,6 @@ func unseal():
 		message = "解开「%s」！" % SEALS[level - 1]
 		settle_waiting()
 		if deadline_reached():
-			message += "天兵已至，继续解封！"
+			message += "天劫已至，继续解封！"
 		elif waiting:
 			message += "新伙伴在村口等候，扩建住房即可接引。"

@@ -63,12 +63,23 @@ func calendar(ui):
 	for j in 2:
 		var x = 248 + j * 562
 		var report = cal.weather if j == 0 else cal.forecast
+		if not report:
+			ui.box(Rect2(x, 154, 542, 80), DARK, 10, GOLD)
+			ui.mid(x, 179, 542, "最后一个月", 20, GOLD, true)
+			ui.mid(x, 212, 542, "结算后若灵力足够，仍可手动解封。", 17, CREAM)
+			continue
 		var color = ui.weather_color(report)
 		var caption = "当前 · 含本月还剩 %d 个月" % cal.remaining
 		if j:
 			caption = "下季预报 · %s%s季" % ["明年" if report.season == 0 else "", seasons.NAMES[report.season]]
+		if cal.final_left:
+			caption = "下月天劫" if j else "本月天劫"
+		else:
+			caption += "  ·  发布时警戒 %d" % report.alert
+			if report.tier:
+				caption += "  ·  %d 级灾害" % report.tier
 		ui.box(Rect2(x, 154, 542, 80), DARK, 10, color)
-		ui.txt(x + 18, 177, 325, caption, 17, MUTE)
+		ui.txt(x + 18, 177, 508, caption, 17, MUTE)
 		ui.txt(x + 18, 211, 122, report.name, 23, color, HORIZONTAL_ALIGNMENT_LEFT, true)
 		ui.txt(x + 155, 211, 372, report.effect, 20, CREAM)
 	ui.txt(257, 260, 1090, "下表仅列季节基础变化。天气、地形和专长可叠加，正常开工每批至少产 1 份。", 18, MUTE)
@@ -90,11 +101,17 @@ func calendar(ui):
 			var shade = JADE if change > 0 else ("ffac85" if change < 0 else MUTE)
 			ui.mid(x, 342 + j * 36, 202, "%+d" % change if change else "—", 19, shade)
 		ui.mid(x, 594, 202, "%d 木材" % seasons.FUEL[s], 18, GOLD)
+	if cal.final_left:
+		ui.txt(258, 649, 1080, "天劫含本月还剩 %d 个月，共需 %d 份口粮和 %d 木材维持篝火。" % [
+			cal.final_left, g.kinds.size() * cal.final_left, cal.final_fuel
+		], 20, GOLD)
+		ui.txt(258, 693, 1080, "首月后山减产，次月工坊也减产，末月再影响贡品坊。每批减 1，祭坛不受天劫影响。", 17, MUTE)
+		return
 	var months = cal.winter_months
 	var period = "整个冬季" if cal.until_winter else "从本月到冬末"
 	var fuel = "%d 木材" % cal.winter_fuel if cal.winter_known else "约 %d 木材（常规估算）" % cal.winter_fuel
 	ui.txt(258, 649, 1080, "%s共 %d 个月，按当前 %d 只小妖计算，需 %d 份口粮和 %s维持篝火。" % [
-		period, months, g.kinds.size(), g.kinds.size() * months, fuel
+		period, months, g.kinds.size(), g.kinds.size() * months + cal.winter_food_extra, fuel
 	], 20, GOLD)
 	var note = "已计入冬季天气。" if cal.winter_known else "入秋后按冬季预报更新用木量。"
 	ui.txt(258, 693, 1080, note + "以上用量未扣除期间的生产。厨房、锯木坊另耗木材。", 17, MUTE)
@@ -154,14 +171,18 @@ func upkeep(ui):
 	ui.txt(610, 453, 300, food, 20, warn if forecast.possible and n.fed < n.need else JADE)
 	ui.txt(987, 453, 320, fire, 20, warn if forecast.possible and n.fuel < n.due else JADE)
 	var rule = "%s · 篝火每月 %d 木。口粮与篝火可动用保留量。" % [cal.weather.name, cal.fuel]
-	if not cal.until_winter:
+	if cal.weather.food:
+		rule += "  每月额外消耗 %d 份口粮。" % cal.weather.food
+	if cal.final_left:
+		rule += "  天劫结束前共需 %d 木。" % cal.final_fuel
+	elif not cal.until_winter:
 		rule += "  本月起还需 %d 木过冬。" % cal.winter_fuel
 	elif cal.winter_known:
 		rule += "  冬季预报为%s，篝火共需 %d 木。" % [cal.forecast.name, cal.winter_fuel]
 	else:
 		rule += "  距入冬 %d 个月。" % cal.until_winter
 	if "伐木场" not in g.buildings:
-		rule = "没有伐木场，篝火会留出 3 木供重建。可暂停厨房和锯木坊，召回一只小妖拾木。"
+		rule += "  没有伐木场时留出 3 木重建。"
 	ui.txt(269, 506, 1055, rule, 18, MUTE)
 	var now = "本回合每批 −%d" % prod.penalty if prod.penalty else "本回合正常生产"
 	var upcoming = "下回合每批 −%d" % n.next_penalty if n.next_penalty else "下回合正常生产"

@@ -30,14 +30,14 @@ func badge(ui, preview):
 	var note = ""
 	var action = "隐匿妖气 ›" if not a.hide_error(preview.calendar.year) else "警戒详情 ›"
 	if a.besieged():
-		note = "围剿还剩 %d 个月" % a.left(g.turns)
+		note = "天劫还剩 %d 个月" % a.left(g.turns)
 	elif preview.alert_gain:
 		note = "本月季末 +%d，警戒将达 %d" % [preview.alert_gain, a.value + preview.alert_gain]
 	else:
 		var next = a.stage() + 1
 		note = "距%s %d 点" % [a.STAGES[next], next * a.STEP - a.value]
 	if g.locked():
-		ui.mid(1226, 235, 322, "大王归来" if g.won() else "围剿期限已到", 18, tone)
+		ui.mid(1226, 235, 322, "大王归来" if g.won() else "天劫期限已到", 18, tone)
 		return
 	ui.txt(1227, 235, 196, note, 17, tone if a.besieged() else ui.PAPER)
 	ui.box(Rect2(1431, 220, 118, 30), "47605a" if focus else ui.INK, 7)
@@ -57,10 +57,12 @@ func draw(ui):
 	for j in 6:
 		var x = 365 + j * 174
 		ui.mid(x - 62, 257, 124, str(j * a.STEP), 16, ui.MUTE)
-		ui.mid(x - 62, 282, 124, a.STAGES[j], 18, tone if j == a.stage() else ui.MUTE, j == a.stage())
+		ui.mid(x - 62, 281, 124, a.STAGES[j], 18, tone if j == a.stage() else ui.MUTE, j == a.stage())
+		var risk = "九重天劫" if j == 5 else "灾害 %d%%" % g.Seasons.Weather.RATES[j][2]
+		ui.mid(x - 62, 302, 124, risk, 15, COLORS[j])
 	for j in 6:
 		var x = 363 + (j % 2) * 447
-		var y = 333 + (j / 2) * 48
+		var y = 342 + (j / 2) * 46
 		var source = a.totals.keys()[j]
 		ui.box(Rect2(x, y - 20, 427, 40), ui.INK, 7)
 		ui.txt(x + 18, y, 71, source, 19, ui.PAPER)
@@ -69,9 +71,9 @@ func draw(ui):
 	ui.txt(364, 478, 872, "移建和改建不增加警戒，拆除不返还。等候的小妖在入村时计入。", 17, ui.MUTE)
 	ui.line(364, 506, 1236, 506, "47655e")
 	if a.besieged():
-		ui.mid(360, 557, 880, "天兵已经出发  ·  剩余 %d 个月" % a.left(g.turns), 30, tone, true)
+		ui.mid(360, 557, 880, "九重天劫  ·  剩余 %d 个月" % a.left(g.turns), 30, tone, true)
 		ui.mid(360, 619, 880, "解开余下 %d 层还差 %d 灵力" % [5 - g.level, maxi(0, g.remaining_spirit() - g.stock["灵力"])], 24)
-		ui.mid(360, 695, 880, "围剿期间无法隐匿。最后一个月结算后若灵力足够，仍可手动解封。", 19, ui.MUTE)
+		ui.mid(360, 695, 880, "天劫期间无法隐匿，祭坛不受天劫减产。最后一个月产出的灵力仍可用于解封。", 19, ui.MUTE)
 		return
 	var reason = a.hide_error(g.calendar().year)
 	ui.txt(363, 548, 220, "隐匿妖气", 25, ui.GOLD, HORIZONTAL_ALIGNMENT_LEFT, true)
@@ -88,7 +90,9 @@ func draw(ui):
 		ui.mid(rect.position.x, 615, 427, label, 21, ui.GOLD if can else ui.MUTE, true)
 		var stock = "现有 " + g.material_label(cost, g.stock)
 		ui.mid(rect.position.x, 652, 427, stock, 17, ui.MUTE if g.can_afford(cost) else "ffab89")
-	ui.mid(360, 731, 880, "警戒达到 100 点立即触发最终围剿。此后无法隐匿，须在 3 个月内救出大王。", 18, "ffac88")
+	var rates = g.Seasons.Weather.rates(a.value)
+	ui.mid(360, 710, 880, "按当前警戒生成新预报    ·    普通 %d%%    有利 %d%%    灾害 %d%%" % rates, 18, tone)
+	ui.mid(360, 746, 880, "已发布的预报不变。警戒达到 100 点时，九重天劫立即取代原天气，限时 3 个月。", 17, "ffac88")
 
 
 func click(ui, point):
