@@ -9,6 +9,7 @@ const CREAM = "fff1ce"
 
 # 画按钮时登记同一个矩形用于命中测试，不保留界面节点引用。
 var controls = {}
+var industry_page = false
 
 
 func button(ui, rect, label, action, on = false):
@@ -88,7 +89,7 @@ func calendar(ui):
 	for j in names.size() + 1:
 		var y = 342 + j * 36
 		ui.box(Rect2(248, y - 16, 1104, 32), DARK, 7)
-		var name = names[j] if j < names.size() else "篝火用木 / 月"
+		var name = names[j] if j < names.size() else "篝火热力 / 月"
 		ui.txt(276, y, 226, name, 18, CREAM)
 	for s in 4:
 		var x = 501 + s * 211
@@ -100,21 +101,21 @@ func calendar(ui):
 			var change = seasons.bonus(names[j], s)
 			var shade = JADE if change > 0 else ("ffac85" if change < 0 else MUTE)
 			ui.mid(x, 342 + j * 36, 202, "%+d" % change if change else "—", 19, shade)
-		ui.mid(x, 594, 202, "%d 木材" % seasons.FUEL[s], 18, GOLD)
+		ui.mid(x, 594, 202, "%d 点" % seasons.FUEL[s], 18, GOLD)
 	if cal.final_left:
-		ui.txt(258, 649, 1080, "天劫含本月还剩 %d 个月，共需 %d 份口粮和 %d 木材维持篝火。" % [
+		ui.txt(258, 649, 1080, "天劫含本月还剩 %d 个月，共需 %d 份口粮和 %d 点热力维持篝火。" % [
 			cal.final_left, g.kinds.size() * cal.final_left, cal.final_fuel
 		], 20, GOLD)
 		ui.txt(258, 693, 1080, "首月后山减产，次月工坊也减产，末月再影响贡品坊。每批减 1，祭坛不受天劫影响。", 17, MUTE)
 		return
 	var months = cal.winter_months
 	var period = "整个冬季" if cal.until_winter else "从本月到冬末"
-	var fuel = "%d 木材" % cal.winter_fuel if cal.winter_known else "约 %d 木材（常规估算）" % cal.winter_fuel
+	var fuel = "%d 点热力" % cal.winter_fuel if cal.winter_known else "约 %d 点热力（常规估算）" % cal.winter_fuel
 	ui.txt(258, 649, 1080, "%s共 %d 个月，按当前 %d 只小妖计算，需 %d 份口粮和 %s维持篝火。" % [
 		period, months, g.kinds.size(), g.kinds.size() * months + cal.winter_food_extra, fuel
 	], 20, GOLD)
-	var note = "已计入冬季天气。" if cal.winter_known else "入秋后按冬季预报更新用木量。"
-	ui.txt(258, 693, 1080, note + "以上用量未扣除期间的生产。厨房、锯木坊另耗木材。", 17, MUTE)
+	var note = "已计入冬季天气。" if cal.winter_known else "入秋后按冬季预报更新热力。"
+	ui.txt(258, 693, 1080, note + "1 木材供 1 热力，1 木炭供 3 热力。以上用量未扣除期间的生产。", 17, MUTE)
 
 
 
@@ -124,19 +125,35 @@ func inventory(ui):
 	var simulation = g.simulate()
 	ui.txt(257, 116, 650, "全村库存  /  生产管理", 31, GOLD, HORIZONTAL_ALIGNMENT_LEFT, true)
 	button(ui, Rect2(1076, 94, 266, 44), "口粮与篝火  ›", ["upkeep"], true)
-	ui.txt(257, 156, 1090, "库存无上限，0 表示不限。开工前达标即停，最后一批可超目标。口粮与篝火可动用保留量。", 19, MUTE)
+	button(ui, Rect2(683, 94, 175, 44), "常用物资", ["stock_tab", false], not industry_page)
+	button(ui, Rect2(868, 94, 185, 44), "产业与铜钱", ["stock_tab", true], industry_page)
+	ui.txt(257, 156, 1090, "库存无上限。开工前达标即停，最后一批可超目标。口粮和篝火用木可动用保留量。", 19, MUTE)
 	for col in [["物资", 257], ["当前库存", 407], ["预计结余", 565], ["最低保留量", 798], ["全村生产目标", 1135]]:
 		ui.txt(col[1], 193, 195, col[0], 17, GOLD)
-	for j in g.RESOURCES.size():
-		var key = g.RESOURCES[j]
+	var items = g.RESOURCES.slice(12) if industry_page else g.RESOURCES.slice(0, 12)
+	for j in items.size():
+		var key = items[j]
 		var y = 228 + 40 * j
 		ui.box(Rect2(244, y - 19, 1112, 38), DARK, 9)
 		ui.symbol(275, y, key)
 		ui.txt(306, y, 90, key, 21, CREAM, HORIZONTAL_ALIGNMENT_LEFT, true)
 		ui.mid(407, y, 87, g.stock[key], 20, CREAM)
 		ui.mid(567, y, 87, simulation.stock[key], 20, JADE)
+		if key == "铜钱":
+			ui.mid(712, y, 604, "贸易货币  ·  商路暂未开放", 17, GOLD)
+			continue
 		stepper(ui, 712, y, prod.reserve[key], "reserve", key)
 		stepper(ui, 1060, y, prod.targets[key], "target", key)
+	if industry_page:
+		ui.txt(257, 464, 1080, "产业用途", 21, GOLD, HORIZONTAL_ALIGNMENT_LEFT, true)
+		var notes = [
+			"黏土   ·   在黏土滩或河谷建采泥场。窑场和石匠坊可用黏土烧陶。",
+			"陶器   ·   贡品坊可用 1 陶器和 2 酒水制作陶封贡品，一级基础产量为 5。",
+			"木炭   ·   1 炭供 3 热力，篝火优先烧整份炭，余量用木材补足，缺木时再添炭。",
+			"药品   ·   短缺时医馆自动用药，减轻下月减产。木炭和药品都会留足最低保留量。"
+		]
+		for j in notes.size():
+			ui.txt(259, 514 + j * 45, 1080, notes[j], 18, CREAM)
 	ui.txt(257, 707, 1090, "全村净变化    " + simulation.label, 19, JADE)
 
 
@@ -164,26 +181,32 @@ func upkeep(ui):
 	ui.box(Rect2(248, 421, 1104, 122), DARK, 12)
 	ui.txt(269, 453, 280, cal.date + "  ·  " + cal.name, 19, GOLD)
 	var food = "口粮需 %d 份" % n.need
-	var fire = "篝火需 %d 木" % n.due
+	var fire = "篝火需 %d 热力" % n.due
 	if forecast.possible:
 		food = "口粮  %d / %d 份" % [n.fed, n.need]
-		fire = "篝火  %d / %d 木" % [n.fuel, n.due]
+		fire = "篝火  %d / %d 热力" % [n.fuel, n.due]
 	ui.txt(610, 453, 300, food, 20, warn if forecast.possible and n.fed < n.need else JADE)
 	ui.txt(987, 453, 320, fire, 20, warn if forecast.possible and n.fuel < n.due else JADE)
-	var rule = "%s · 篝火每月 %d 木。口粮与篝火可动用保留量。" % [cal.weather.name, cal.fuel]
+	var rule = "%s  ·  1 木供 1 热力，1 炭供 3 热力。" % cal.weather.name
 	if cal.weather.food:
 		rule += "  每月额外消耗 %d 份口粮。" % cal.weather.food
 	if cal.final_left:
-		rule += "  天劫结束前共需 %d 木。" % cal.final_fuel
+		rule += "  天劫结束前共需 %d 热力。" % cal.final_fuel
 	elif not cal.until_winter:
-		rule += "  本月起还需 %d 木过冬。" % cal.winter_fuel
+		rule += "  本月起还需 %d 热力过冬。" % cal.winter_fuel
 	elif cal.winter_known:
-		rule += "  冬季预报为%s，篝火共需 %d 木。" % [cal.forecast.name, cal.winter_fuel]
+		rule += "  冬季预报为%s，篝火共需 %d 热力。" % [cal.forecast.name, cal.winter_fuel]
 	else:
 		rule += "  距入冬 %d 个月。" % cal.until_winter
 	if "伐木场" not in g.buildings:
 		rule += "  没有伐木场时留出 3 木重建。"
-	ui.txt(269, 506, 1055, rule, 18, MUTE)
+	ui.txt(269, 486, 1055, rule, 17, MUTE)
+	var consumption = "本月篝火消耗 %d 木材、%d 木炭" % [n.wood, n.coal]
+	if n.medicine:
+		consumption += "   ·   医馆消耗 %d 药品，抵消 %d 点减产" % [n.medicine, n.relief]
+	elif "医馆" in g.buildings:
+		consumption += "   ·   医馆可用药不足" if n.next_penalty and forecast.possible else "   ·   医馆无需用药"
+	ui.txt(269, 519, 1055, consumption, 17, GOLD)
 	var now = "本回合每批 −%d" % prod.penalty if prod.penalty else "本回合正常生产"
 	var upcoming = "下回合每批 −%d" % n.next_penalty if n.next_penalty else "下回合正常生产"
 	if not forecast.possible:
@@ -236,18 +259,26 @@ func workshop(ui):
 	button(ui, Rect2(924, 111, 186, 51), "恢复生产" if plan.paused else "暂停生产", ["pause"], plan.paused)
 	button(ui, Rect2(1126, 111, 214, 51), "移动建筑", ["move"])
 	ui.box(Rect2(248, 195, 1104, 60), DARK, 10)
-	var product = Recipes.BOOK[plan.order[0]].product
+	var products = Recipes.products(Recipes.BUILDINGS[b])
+	var selected = step.key if step.key else (plan.fixed if plan.fixed else plan.order[0])
+	var product = Recipes.BOOK[selected].product
 	ui.txt(270, 225, 510, "全村库存  ·  %s    %d → %d" % [product, g.stock[product], simulation.stock[product]], 19, JADE)
 	var context = g.site_effect(i) if row == 0 else "后山  →  工坊  →  贡品坊  →  祭坛"
 	var adjustment = g.output_bonus(b, simulation.calendar)
 	var modifiers = g.modifier_label(b, simulation.calendar)
 	if modifiers:
 		context = modifiers + ("  ·  " + context if row == 0 else "")
+	if row == 2 and simulation.calendar.weather.get("products", []):
+		modifiers = simulation.calendar.weather.name + "  ·  仅木板、石砖、木桶 −1"
+		context = modifiers
 	if row > 0 and prod.penalty:
 		context = (modifiers + "  ·  " if modifiers else "") + "本月另因短缺每批 −%d" % prod.penalty
 	ui.txt(800, 225, 520, context, 18, MUTE)
-	ui.txt(255, 276, 1068, "从上往下选第一条可用配方，每次只做一批。点「指定」只做这一条，再点恢复自动。", 18, CREAM)
-	var spacing = 36 if plan.order.size() > 7 else 46
+	var tip = "每月按顺序选一条可用配方。点「指定」锁定，再点恢复自动。"
+	if row == 2:
+		tip += "同产品星级越高越省料。"
+	ui.txt(255, 276, 1068, tip, 18, CREAM)
+	var spacing = mini(46, (323 - (products.size() - 1) * 46) / plan.order.size())
 	var height = spacing - 4
 	for j in plan.order.size():
 		var key = plan.order[j]
@@ -256,9 +287,11 @@ func workshop(ui):
 		ui.box(
 			Rect2(248, y - spacing / 2 + 1, 1104, spacing - 2), "214f49" if used else DARK, 9, JADE if used else "345555"
 		)
-		ui.mid(251, y, 53, str(j + 1), 19, GOLD, true)
+		ui.mid(249, y, 56, Recipes.stars(key) if row == 2 else str(j + 1), 16, GOLD, true)
 		ui.txt(305, y, 96, key, 19, CREAM, HORIZONTAL_ALIGNMENT_LEFT, true)
-		var formula = Recipes.label(key, g.tiers[i], bonus + g.site_bonus(i) + adjustment)
+		var weather = Recipes.weather_bonus(key, simulation.calendar.weather)
+		var cut = prod.penalty if row > 0 else 0
+		var formula = Recipes.label(key, g.tiers[i], bonus + g.site_bonus(i) + adjustment + weather - cut)
 		if g.extra_product(i):
 			formula += " + 1灵草"
 		ui.txt(404, y, 288, formula, 17, CREAM)
@@ -286,9 +319,12 @@ func workshop(ui):
 			button(ui, Rect2(1110, y - height / 2, 102, height), "上移", ["shift", key, -1])
 		if j + 1 < plan.order.size():
 			button(ui, Rect2(1225, y - height / 2, 102, height), "下移", ["shift", key, 1])
-	ui.txt(256, 646, 235, "本建筑目标 · " + product, 19, GOLD)
-	stepper(ui, 469, 646, plan.limit, "limit", product)
-	ui.txt(754, 646, 325, "开工前达标即停，0 为不限", 16, MUTE)
+	for j in products.size():
+		var item = products[j]
+		var y = 646 - (products.size() - 1 - j) * 46
+		ui.txt(256, y, 206, "本建筑目标 · " + item, 19, GOLD)
+		stepper(ui, 469, y, plan.limits.get(item, 0), "limit", item)
+		ui.txt(754, y, 330, "库存 %d → %d   ·   达标跳过该产品" % [g.stock[item], simulation.stock[item]], 16, MUTE)
 	button(ui, Rect2(1108, 625, 225, 42), "全村库存", ["inventory"])
 	ui.box(Rect2(248, 677, 1104, 43), DARK, 8)
 	ui.txt(
@@ -337,7 +373,10 @@ func execute(ui, action):
 		"shift":
 			prod.shift(i, action[1], action[2])
 		"limit":
-			prod.plans[i].limit = maxi(0, prod.plans[i].limit + action[2])
+			var limits = prod.plans[i].limits
+			limits[action[1]] = maxi(0, limits.get(action[1], 0) + action[2])
+		"stock_tab":
+			industry_page = action[1]
 		"reserve", "target":
 			var settings = prod.reserve if action[0] == "reserve" else prod.targets
 			settings[action[1]] = maxi(0, settings[action[1]] + action[2])

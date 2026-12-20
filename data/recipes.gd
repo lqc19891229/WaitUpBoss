@@ -7,17 +7,33 @@ const BOOK = {
 	"采石": {"inputs": {}, "product": "石材", "levels": [2, 3, 4]},
 	"采药": {"inputs": {}, "product": "灵草", "levels": [2, 3, 4]},
 	"种粮": {"inputs": {}, "product": "粮食", "levels": [3, 5, 6]},
-	"锯板": {"inputs": {"木材": 3}, "product": "木板", "levels": [2, 3, 4]},
-	"制砖": {"inputs": {"石材": 3}, "product": "石砖", "levels": [2, 3, 4]},
-	"制桶": {"inputs": {"木板": 2}, "product": "木桶", "levels": [3, 4, 5]},
-	"灵草饭": {"inputs": {"粮食": 2, "灵草": 1, "木材": 1}, "product": "熟食", "levels": [7, 8, 9]},
-	"炊饭": {"inputs": {"粮食": 3, "木材": 1}, "product": "熟食", "levels": [6, 7, 7]},
-	"烤山果": {"inputs": {"野果": 3, "木材": 1}, "product": "熟食", "levels": [5, 6, 6]},
-	"陈年米酒": {"inputs": {"粮食": 3, "木桶": 1}, "product": "酒水", "levels": [4, 5, 6]},
-	"陈年果酒": {"inputs": {"野果": 3, "木桶": 1}, "product": "酒水", "levels": [4, 5, 6]},
-	"灵草酒": {"inputs": {"粮食": 2, "灵草": 1}, "product": "酒水", "levels": [3, 4, 5]},
-	"果酒": {"inputs": {"野果": 3}, "product": "酒水", "levels": [2, 3, 3]},
-	"米酒": {"inputs": {"粮食": 3}, "product": "酒水", "levels": [2, 3, 3]},
+	"采泥": {"inputs": {}, "product": "黏土", "levels": [3, 4, 5]},
+	"简锯": {"stars": 1, "material": "木材", "inputs": {}, "product": "木板", "levels": [2, 3, 4]},
+	"刨板": {"stars": 2, "material": "木材", "inputs": {}, "product": "木板", "levels": [2, 3, 4]},
+	"锯板": {"stars": 3, "material": "木材", "inputs": {}, "product": "木板", "levels": [2, 3, 4]},
+	"简砌": {"stars": 1, "material": "石材", "inputs": {}, "product": "石砖", "levels": [2, 3, 4]},
+	"烧砖": {"stars": 2, "material": "石材", "inputs": {}, "product": "石砖", "levels": [2, 3, 4]},
+	"制砖": {"stars": 3, "material": "石材", "inputs": {}, "product": "石砖", "levels": [2, 3, 4]},
+	"简桶": {"stars": 1, "material": "木板", "inputs": {}, "product": "木桶", "levels": [3, 4, 5]},
+	"拼桶": {"stars": 2, "material": "木板", "inputs": {}, "product": "木桶", "levels": [3, 4, 5]},
+	"制桶": {"stars": 3, "material": "木板", "inputs": {}, "product": "木桶", "levels": [3, 4, 5]},
+	"闷炭": {"stars": 1, "material": "木材", "inputs": {}, "product": "木炭", "levels": [2, 3, 4]},
+	"烧炭": {"stars": 3, "material": "木材", "inputs": {}, "product": "木炭", "levels": [2, 3, 4]},
+	"粗陶": {"stars": 1, "material": "黏土", "inputs": {"木材": 1}, "product": "陶器", "levels": [2, 3, 4]},
+	"烧陶": {"stars": 3, "material": "黏土", "inputs": {"木材": 1}, "product": "陶器", "levels": [2, 3, 4]},
+	"煎药": {"stars": 1, "material": "灵草", "inputs": {}, "product": "药品", "levels": [2, 3, 4]},
+	"制药": {"stars": 3, "material": "灵草", "inputs": {}, "product": "药品", "levels": [2, 3, 4]},
+	"杂粮饭": {"stars": 2, "inputs": {"粮食": 4, "木材": 1}, "product": "熟食", "levels": [6, 7, 7]},
+	"土酿": {"stars": 2, "inputs": {"粮食": 4}, "product": "酒水", "levels": [2, 3, 3]},
+	"陶封贡品": {"inputs": {"陶器": 1, "酒水": 2}, "product": "贡品", "levels": [5, 6, 7]},
+	"灵草饭": {"stars": 3, "inputs": {"粮食": 2, "灵草": 1, "木材": 1}, "product": "熟食", "levels": [7, 8, 9]},
+	"炊饭": {"stars": 3, "inputs": {"粮食": 3, "木材": 1}, "product": "熟食", "levels": [6, 7, 7]},
+	"烤山果": {"stars": 3, "inputs": {"野果": 3, "木材": 1}, "product": "熟食", "levels": [5, 6, 6]},
+	"陈年米酒": {"stars": 3, "inputs": {"粮食": 3, "木桶": 1}, "product": "酒水", "levels": [4, 5, 6]},
+	"陈年果酒": {"stars": 3, "inputs": {"野果": 3, "木桶": 1}, "product": "酒水", "levels": [4, 5, 6]},
+	"灵草酒": {"stars": 3, "inputs": {"粮食": 2, "灵草": 1}, "product": "酒水", "levels": [3, 4, 5]},
+	"果酒": {"stars": 3, "inputs": {"野果": 3}, "product": "酒水", "levels": [2, 3, 3]},
+	"米酒": {"stars": 3, "inputs": {"粮食": 3}, "product": "酒水", "levels": [2, 3, 3]},
 	"山果贡品": {"inputs": {"野果": 4}, "product": "贡品", "levels": [1, 2, 3]},
 	"五谷贡品": {"inputs": {"粮食": 4}, "product": "贡品", "levels": [1, 2, 3]},
 	"灵草贡品": {"inputs": {"灵草": 3}, "product": "贡品", "levels": [2, 3, 4]},
@@ -44,14 +60,43 @@ const BUILDINGS = {
 	"采石场": ["采石"],
 	"采药棚": ["采药"],
 	"稻田": ["种粮"],
-	"厨房": ["灵草饭", "炊饭", "烤山果"],
-	"锯木坊": ["锯板"],
-	"石匠坊": ["制砖"],
-	"木器坊": ["制桶"],
-	"酿酒坊": ["陈年米酒", "陈年果酒", "灵草酒", "果酒", "米酒"],
-	"贡品坊": ["百年佳酿", "丰盛贡品", "精装贡品", "酒肉贡品", "美酒贡品", "美食贡品", "灵草贡品", "山果贡品", "五谷贡品"],
+	"采泥场": ["采泥"],
+	"简易工坊": ["简锯", "简砌", "简桶"],
+	"窑场": ["烧炭", "烧陶", "烧砖"],
+	"制药坊": ["制药", "杂粮饭", "土酿"],
+	"厨房": ["灵草饭", "炊饭", "烤山果", "煎药"],
+	"锯木坊": ["锯板", "拼桶", "闷炭"],
+	"石匠坊": ["制砖", "粗陶"],
+	"木器坊": ["制桶", "刨板"],
+	"酿酒坊": ["陈年米酒", "陈年果酒", "灵草酒", "果酒", "米酒", "简桶"],
+	"贡品坊": ["百年佳酿", "丰盛贡品", "陶封贡品", "精装贡品", "酒肉贡品", "美酒贡品", "美食贡品", "灵草贡品", "山果贡品", "五谷贡品"],
 	"祭坛": ["三份供奉", "双份供奉", "单份供奉"]
 }
+
+
+# 老工坊的跨产品路线需要手动开启，避免达标后消耗别的库存。
+const OPTIONAL = {
+	"厨房": ["煎药"], "酿酒坊": ["简桶"], "锯木坊": ["拼桶", "闷炭"],
+	"石匠坊": ["粗陶"], "木器坊": ["刨板"]
+}
+
+
+static func stars(key):
+	return "★".repeat(BOOK[key].get("stars", 0))
+
+
+static func products(keys):
+	var result = []
+	for key in keys:
+		var product = BOOK[key].product
+		if product not in result:
+			result.append(product)
+	return result
+
+
+# 酸雨按产品结算，避免同一建筑的备用配方跟着受罚。
+static func weather_bonus(key, weather):
+	return -1 if BOOK[key].product in weather.get("products", []) else 0
 
 
 static func available(b, tier):
@@ -65,7 +110,13 @@ static func available(b, tier):
 static func inputs(key, tier = 0):
 	if tier == 2 and key in MAX_INPUTS:
 		return MAX_INPUTS[key]
-	return BOOK[key].inputs
+	# 标准加工配方用星级计算主料。配方附加耗材（如烧陶用木）单独计入。
+	var recipe = BOOK[key]
+	if not recipe.has("material"):
+		return recipe.inputs
+	var cost = {recipe.material: 5 - recipe.stars}
+	cost.merge(recipe.inputs)
+	return cost
 
 
 static func amount(key, tier = 0, bonus = 0):

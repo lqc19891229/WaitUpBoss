@@ -5,7 +5,7 @@ const BOARD_TOP = 160
 const HAND = Rect2(32, 748, 1536, 138)
 const SEAL = Rect2(1232, 523, 310, 55)
 const END_TURN = Rect2(1232, 591, 310, 70)
-const STOCK_BAR = Rect2(280, 6, 1095, 94)
+const STOCK_BAR = Rect2(280, 3, 1095, 100)
 const DRILL = Rect2(1380, 65, 91, 32)
 const RESET = Rect2(1479, 65, 91, 32)
 const CONFIRM = Rect2(810, 479, 154, 52)
@@ -77,6 +77,8 @@ func visible_cards():
 func choice_rect(index):
 	if dialog == "manage":
 		return management.buttons[choices[index]]
+	if dialog == "build" and choices.size() > 5:
+		return Rect2(229 + (index % 4) * 288, 282 + (index / 4) * 109, 278, 100)
 	return Rect2(800 - choices.size() * 115 + index * 230 + 7, 298, 216, 175)
 
 
@@ -85,6 +87,7 @@ func show_panel(kind, i = -1):
 	dialog = kind
 	plot = i
 	panel.controls.clear()
+	panel.industry_page = false
 
 
 func start_move(i):
@@ -353,6 +356,7 @@ func click(p):
 		return
 	if INVENTORY.has_point(p) or STOCK_BAR.has_point(p):
 		show_panel("inventory")
+		panel.industry_page = STOCK_BAR.has_point(p) and p.y >= 71 and p.x < 1195
 		return
 	if SEAL.has_point(p):
 		spend({"灵力": Village.COSTS[game.level]}, game.unseal)
@@ -444,9 +448,9 @@ func draw_calendar(cal):
 	elif cal.final_left:
 		countdown = "天劫剩余 %d 个月" % cal.final_left
 	elif not cal.until_winter:
-		countdown = "余下冬季需 %d 木" % cal.winter_fuel
+		countdown = "余冬需 %d 热力" % cal.winter_fuel
 	elif cal.until_winter == 1:
-		countdown = "下月入冬 · 备 %d 木" % cal.winter_fuel
+		countdown = "下月入冬 · %d 热力" % cal.winter_fuel
 	mid(1244, y, 176, countdown, 17, GOLD if cal.until_winter == 1 else PAPER)
 	mid(1422, y, 134, "四季历  ›", 18, tone, true)
 
@@ -467,8 +471,8 @@ func _draw():
 	for k in Village.RESOURCES.size():
 		var key = Village.RESOURCES[k]
 		var x = 280 + (k % 6) * 183
-		var y = 29 + (k / 6) * 48
-		box(Rect2(x, y - 21, 177, 42), "102c30", 10, "385753")
+		var y = 19 + (k / 6) * 34
+		box(Rect2(x, y - 15, 177, 31), "102c30", 7, "385753")
 		symbol(x + 22, y, key)
 		txt(x + 44, y, 44, key, 18, MUTE)
 		txt(x + 82, y, 50, game.stock[key], 20, PAPER, HORIZONTAL_ALIGNMENT_RIGHT, true)
@@ -476,6 +480,8 @@ func _draw():
 		if change and not game.locked():
 			var tint = "90e0bc" if change > 0 else "ffb187"
 			mid(x + 132, y, 45, "%+d" % change, 17, tint)
+	box(Rect2(1195, 72, 177, 31), "355956" if hovered(STOCK_BAR) else "244b49", 7)
+	mid(1195, 87, 177, "管理库存  ›", 16, GOLD)
 	var pop = game.kinds.size()
 	var beds = game.pop_limit()
 	var waiting = "  ·  等候 %d" % game.waiting.size() if game.waiting else ""
@@ -588,10 +594,10 @@ func draw_row(row, preview):
 		box(r.grow(-2), "365855" if hovered(r) else "234444", 11, tone)
 		mid(40, y + 20, 166, "村落 · 口粮  ›", 19, tone, true)
 		var food = "口粮需 %d 份" % needs.need
-		var fire = "篝火需 %d 木" % needs.due
+		var fire = "篝火需 %d 热力" % needs.due
 		if preview.possible:
 			food = "口粮  %d / %d" % [needs.fed, needs.need]
-			fire = "篝火  %d / %d 木" % [needs.fuel, needs.due]
+			fire = "热力  %d / %d" % [needs.fuel, needs.due]
 		mid(40, y + 50, 166, food, 18, "ff956d" if preview.possible and needs.fed < needs.need else PAPER)
 		mid(40, y + 76, 166, fire, 18, "ff956d" if preview.possible and needs.fuel < needs.due else PAPER)
 	else:
@@ -647,8 +653,8 @@ func draw_row(row, preview):
 				mid(x, y + 48, 185, "移到这里", 19, GOLD)
 			elif focus or first_plot:
 				mid(x, y + 21, 185, "＋", 26, GOLD if focus else "76968b")
-				mid(x, y + 49, 185, ["", "住房 / 招妖幡", "食物与建材加工", "贡品坊 / 祭坛"][row], 18, MUTE)
-				var price = ["", "2 木板起", "查看 5 种工坊", "4 木板 + 2 石砖起"][row]
+				mid(x, y + 49, 185, ["", "住房 / 招募 / 医馆", "选择加工建筑", "贡品坊 / 祭坛"][row], 18, MUTE)
+				var price = ["", "2 木板起", "查看 %d 种工坊" % Village.OPTIONS[2].size(), "4 木板 + 2 石砖起"][row]
 				mid(x, y + 76, 185, price, 16, GOLD)
 			else:
 				mid(x, y + 44, 185, "＋", 32, "597c73")
@@ -684,7 +690,7 @@ func draw_row(row, preview):
 		if i in preview.details:
 			var step = preview.details[i]
 			if step.key:
-				label = step.key + " +%d" % step.amount
+				label = Village.Recipes.BOOK[step.key].product + " +%d" % step.amount if row == 2 else step.key + " +%d" % step.amount
 				color = "90e0bc"
 			elif step.status != "待入驻":
 				label = step.status
@@ -772,13 +778,15 @@ func draw_seals(preview):
 			summary = "召回一只小妖应急采集" + preview.emergency
 	elif preview.gathered:
 		summary = "%d 座开工  ·  应急采集%s +1" % [preview.active.size(), preview.emergency]
+	if preview.needs.relief:
+		summary = "医馆用药 %d 份  ·  抵消 %d 点减产" % [preview.needs.medicine, preview.needs.relief]
 	if preview.possible and preview.needs.next_penalty:
 		var n = preview.needs
 		var missing = []
 		if n.fed < n.need:
 			missing.append("缺 %d 口粮" % (n.need - n.fed))
 		if n.fuel < n.due:
-			missing.append("缺 %d 木" % (n.due - n.fuel))
+			missing.append("缺 %d 热力" % (n.due - n.fuel))
 		summary = "、".join(missing) + "  ·  下回合每批 −%d" % n.next_penalty
 		tint = "883a26"
 	mid(x, 643, 354, summary, 16, tint)
@@ -839,6 +847,23 @@ func draw_hand():
 		txt(1198, 837, 343, "点「四季历」查看天气与过冬用量。", 17, MUTE)
 
 
+func draw_workshop_choice(r, building, current):
+	var x = r.position.x
+	var y = r.position.y
+	var cost = game.build_cost(building)
+	hut(x + 42, y + 36, 2, building)
+	txt(x + 84, y + 24, 178, building, 22, PAPER, HORIZONTAL_ALIGNMENT_LEFT, true)
+	var price = "当前建筑" if building == current else game.material_label(cost)
+	txt(x + 84, y + 50, 178, price, 17, GOLD if game.can_afford(cost) or building == current else "ff9979")
+	var routes = {}
+	for key in Village.Recipes.BUILDINGS[building]:
+		routes[Village.Recipes.BOOK[key].product] = Village.Recipes.stars(key)
+	var labels = []
+	for product in routes:
+		labels.append(product + routes[product])
+	mid(x + 7, y + 80, 264, "  ".join(labels), 16, MUTE)
+
+
 func draw_dialog():
 	draw_rect(Rect2(0, 0, 1600, 900), Color("081a20d9"))
 	box(Rect2(198, 201, 1204, 459), "1c3c3d", 20, "967b50", 2)
@@ -854,7 +879,7 @@ func draw_dialog():
 			title = "%s  /  %s  ·  %s" % [game.terrain[plot], "改建" if b else "选择建筑", game.site_effect(plot)]
 		hint = "现有 %d 木材、%d 木板、%d 石砖。" % [game.stock["木材"], game.stock["木板"], game.stock["石砖"]]
 		if row == 2 and not b:
-			hint += "工坊从左向右生产，锯木坊放在木器坊左侧可当回合制桶。"
+			hint += "从左向右加工。星级越高，同类产品越省料。部分副业需手动开启。"
 		if b:
 			hint += "保留住户，重置为一级和默认配方，原建筑不返还材料。"
 	else:
@@ -875,6 +900,9 @@ func draw_dialog():
 			name = Village.YAO[action]
 			label = game.specialty(action)
 		elif dialog == "build":
+			if row == 2:
+				draw_workshop_choice(r, action, b)
+				continue
 			hut(x + 108, 338, row, action)
 			var cost = game.build_cost(action)
 			var price = game.material_label(cost)
@@ -883,7 +911,7 @@ func draw_dialog():
 			label = game.describe(action, 0, game.site_bonus(plot))
 			if game.extra_product(plot):
 				label += " + 1灵草"
-			if action in ["厨房", "酿酒坊", "贡品坊"]:
+			if action == "贡品坊":
 				var recipes = Village.Recipes.BUILDINGS[action]
 				label = "%d 种配方 · %s" % [recipes.size(), Village.Recipes.BOOK[recipes[0]].product]
 			if b == action:

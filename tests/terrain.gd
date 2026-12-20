@@ -21,11 +21,11 @@ func _initialize():
 
 func test_maps():
 	var seen = {}
-	var missing = {"果园": 0, "稻田": 0, "采药棚": 0}
+	var missing = {"果园": 0, "稻田": 0, "采药棚": 0, "采泥场": 0}
 	var starts = {}
 	var rounds = {"果园": [], "稻田": []}
 	var alerts = []
-	var played_without = {"果园": 0, "稻田": 0, "灵草": 0}
+	var played_without = {"果园": 0, "稻田": 0, "灵草": 0, "黏土": 0}
 	for n in 1000:
 		var g = Village.new(n)
 		check(g.terrain.size() == 8 and g.buildings.size() == 23, "plot count")
@@ -55,6 +55,8 @@ func test_maps():
 		for b in ["果园", "稻田"]:
 			if b not in available:
 				played_without[b] += 1
+		if "采泥场" not in available:
+			played_without["黏土"] += 1
 		if "采药棚" not in available and not extra_herbs:
 			played_without["灵草"] += 1
 		# 从零开采、锯板、制砖，升级厨房与食物建筑后再解封。
@@ -79,7 +81,7 @@ func test_maps():
 				if g.can_afford(cost):
 					check(g.upgrade(next), "upgrade kitchen or farm")
 				elif g.stock["石砖"] < cost["石砖"]:
-					g.move_unit(3, 15 if g.buildings[15] and g.stock["石材"] >= 3 else mine)
+					g.move_unit(3, 15 if g.buildings[15] and g.stock["石材"] >= Village.Recipes.inputs("制砖")["石材"] else mine)
 				else:
 					g.move_unit(3, 14)
 			elif not brewed:
@@ -91,7 +93,7 @@ func test_maps():
 				if not g.buildings[16] or (not g.buildings[17] and g.stock["木板"] < 3):
 					g.move_unit(3, 14)
 				elif not g.buildings[17]:
-					g.move_unit(3, 15 if g.stock["石材"] >= 3 else mine)
+					g.move_unit(3, 15 if g.stock["石材"] >= Village.Recipes.inputs("制砖")["石材"] else mine)
 				elif not g.stock["木桶"]:
 					g.move_unit(3, 16 if g.stock["木板"] >= 2 else 14)
 				else:
@@ -117,7 +119,7 @@ func test_maps():
 	print("通关警戒范围 ", alerts.min(), "–", alerts.max())
 	for start in rounds:
 		print(start, " turns: ", rounds[start].min(), "–", rounds[start].max())
-	check(seen.size() == 13 and starts.size() == 8, "diverse terrain and starting positions")
+	check(seen.size() == 14 and starts.size() == 8, "diverse terrain and starting positions")
 	for b in missing:
 		check(missing[b] > 0, "optional " + b)
 	for source in played_without:
@@ -129,9 +131,9 @@ func test_maps():
 func test_rules():
 	var expected = {
 		"松树林": [["伐木场"], 0], "岩石群": [["采石场"], 0], "野果丛": [["果园"], 0],
-		"肥沃土地": [["稻田"], 0], "灵草丛": [["采药棚"], 0], "竹林": [["伐木场"], 1],
+		"肥沃土地": [["稻田"], 0], "灵草丛": [["采药棚"], 0], "黏土滩": [["采泥场"], 0], "竹林": [["伐木场"], 1],
 		"百年古树": [["伐木场"], 2], "灵桃林": [["果园"], 1], "矿山": [["采石场"], 2],
-		"河谷": [["稻田", "采药棚"], 1], "花谷": [["果园", "采药棚"], 1],
+		"河谷": [["稻田", "采药棚", "采泥场"], 1], "花谷": [["果园", "采药棚"], 1],
 		"沃野": [["稻田"], 2], "原始森林": [["伐木场", "果园"], 1]
 	}
 	for name in expected:
@@ -213,7 +215,7 @@ func test_board():
 		for j in i:
 			check(not tile.intersects(ui.tile(j)), "no overlapping slots")
 	ui.click(ui.tile(7).get_center())
-	check(ui.choices == ["稻田", "采药棚"], "river valley menu")
+	check(ui.choices == ["稻田", "采药棚", "采泥场"], "river valley menu")
 	ui.click(ui.choice_rect(0).get_center())
 	ui.click(ui.card(1).get_center())
 	ui.click(ui.tile(7).get_center())

@@ -1,7 +1,8 @@
 extends RefCounted
 const Recipes = preload("res://data/recipes.gd")
 
-# 一座建筑一种产品。0 表示不设生产目标，最低保留量默认为 0。
+# 每种产物分别检查全村和单栋目标。0 表示不限。
+const HEAT = 3
 var reserve = {}
 var targets = {}
 var plans = []
@@ -28,10 +29,10 @@ static func new_plan(b):
 		return {}
 	return {
 		"order": Recipes.available(b, 0),
-		"disabled": [],
+		"disabled": Recipes.OPTIONAL.get(b, []).duplicate(),
 		"fixed": "",
 		"paused": false,
-		"limit": 0
+		"limits": {}
 	}
 
 
@@ -97,7 +98,7 @@ func inspect_batch(stock, key, tier, bonus, limit, mouths):
 	var cost = Recipes.inputs(key, tier)
 	if product == "贡品" and stock["粮食"] < stop_below["粮食"]:
 		return {"reason": "粮食低于%d" % stop_below["粮食"]}
-	if product in ["熟食", "酒水", "木板", "石砖", "木桶"] and stock["木材"] < stop_below["木材"]:
+	if cost and product not in ["贡品", "灵力"] and stock["木材"] < stop_below["木材"]:
 		return {"reason": "木材低于%d" % stop_below["木材"]}
 	var amount = Recipes.amount(key, tier, bonus)
 	if cost:
@@ -124,7 +125,7 @@ func apply_batch(stock, key, batch):
 
 
 # 每个生产建筑每次只做一批。为面板同时计算所有路线的阻塞原因。
-func plan_step(stock, i, tier, bonus, staffed, mouths):
+func plan_step(stock, i, tier, bonus, staffed, mouths, weather):
 	var plan = plans[i]
 	var step = {"key": "", "amount": 0, "status": "", "reasons": {}}
 	if plan.paused:
@@ -133,7 +134,9 @@ func plan_step(stock, i, tier, bonus, staffed, mouths):
 		step.status = "待入驻"
 	var reason = ""
 	for key in plan.order:
-		var batch = inspect_batch(stock, key, tier, bonus, plan.limit, mouths)
+		var product = Recipes.BOOK[key].product
+		var adjustment = bonus + Recipes.weather_bonus(key, weather)
+		var batch = inspect_batch(stock, key, tier, adjustment, plan.limits.get(product, 0), mouths)
 		var blocked = batch.reason
 		if key in plan.disabled:
 			blocked = "已禁用"
@@ -166,7 +169,8 @@ func emergency_resource(game):
 func upkeep(game, stock, possible, due, mouths):
 	var result = {
 		"need": mouths, "fed": 0, "used": {},
-		"fuel": 0, "due": due, "next_penalty": penalty
+		"fuel": 0, "due": due, "wood": 0, "coal": 0,
+		"medicine": 0, "relief": 0, "next_penalty": penalty
 	}
 	if not possible:
 		return result
@@ -180,9 +184,33 @@ func upkeep(game, stock, possible, due, mouths):
 			result.fed += amount
 	# 缺失伐木场时，保住重建所需的木材，避免每回合拾取的木材立刻烧完。
 	var protected_wood = game.BUILD_COST if "伐木场" not in game.buildings else 0
-	result.fuel = clampi(stock["木材"] - protected_wood, 0, due)
-	stock["木材"] -= result.fuel
+	# 每炭供 3 热力。先抵整组，余量优先用木，木材不足才追加一炭。
+	var wood = maxi(0, stock["木材"] - protected_wood)
+	var coal = maxi(0, stock["木炭"] - reserve["木炭"])
+	result.coal = mini(coal, due / HEAT)
+	var rest = due - result.coal * HEAT
+	if rest > wood and result.coal < coal:
+		result.coal += 1
+		rest = 0
+	result.wood = mini(wood, rest)
+	result.fuel = mini(due, result.coal * HEAT + result.wood)
+	stock["木材"] -= result.wood
+	stock["木炭"] -= result.coal
 	result.next_penalty = int(result.fed < mouths) + int(result.fuel < due)
+	# 按村落从左到右处理，每馆每月至多用药一次，不补发物资。
+	for i in range(game.row_start(1), game.row_start(2)):
+		if not result.next_penalty:
+			break
+		if game.buildings[i] != "医馆":
+			continue
+		var cost = game.MEDICINE_COST[game.tiers[i]]
+		if stock["药品"] - cost < reserve["药品"]:
+			continue
+		var relief = mini(result.next_penalty, 1 + game.worker_bonus(i))
+		result.next_penalty -= relief
+		result.relief += relief
+		result.medicine += cost
+		stock["药品"] -= cost
 	return result
 
 
@@ -222,7 +250,7 @@ func simulate(game):
 			continue
 		var bonus = game.worker_bonus(i) + game.site_bonus(i)
 		bonus += game.output_bonus(game.buildings[i], calendar)
-		var step = plan_step(stock, i, game.tiers[i], bonus, game.slots[i] >= 0, meals)
+		var step = plan_step(stock, i, game.tiers[i], bonus, game.slots[i] >= 0, meals, calendar.weather)
 		step.extra = ""
 		details[i] = step
 		if not step.key:

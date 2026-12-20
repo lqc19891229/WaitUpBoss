@@ -8,6 +8,10 @@ const YIELDS = {
 	"伐木": [3, 4, 5], "采果": [3, 4, 5], "采石": [2, 3, 4], "采药": [2, 3, 4],
 	"种粮": [3, 5, 6], "炊饭": [6, 7, 7], "烤山果": [5, 6, 6], "灵草饭": [7, 8, 9],
 	"锯板": [2, 3, 4], "制砖": [2, 3, 4], "制桶": [3, 4, 5],
+	"采泥": [3, 4, 5], "简锯": [2, 3, 4], "简砌": [2, 3, 4], "简桶": [3, 4, 5],
+	"刨板": [2, 3, 4], "烧砖": [2, 3, 4], "拼桶": [3, 4, 5], "闷炭": [2, 3, 4],
+	"烧炭": [2, 3, 4], "粗陶": [2, 3, 4], "烧陶": [2, 3, 4], "煎药": [2, 3, 4],
+	"制药": [2, 3, 4], "杂粮饭": [6, 7, 7], "土酿": [2, 3, 3], "陶封贡品": [5, 6, 7],
 	"陈年米酒": [4, 5, 6], "陈年果酒": [4, 5, 6],
 	"精装贡品": [4, 5, 6], "百年佳酿": [6, 7, 8],
 	"米酒": [2, 3, 3], "果酒": [2, 3, 3], "灵草酒": [3, 4, 5],
@@ -57,7 +61,7 @@ func test_production():
 					supply(g)
 					check(g.upgrade(i), b + " upgrade")
 				for key in Village.Recipes.BUILDINGS[b]:
-					if tier == 0:
+					if tier == 0 and key not in tested:
 						tested.append(key)
 					var plan = g.production.plans[i]
 					if not YIELDS[key][tier]:
@@ -68,6 +72,8 @@ func test_production():
 						g.production.pin(i, key)
 					var r = Village.Recipes.BOOK[key]
 					var inputs = r.inputs.duplicate()
+					if r.has("material"):
+						inputs[r.material] = [0, 4, 3, 2][r.stars]
 					if tier == 2 and key in ["炊饭", "烤山果", "米酒", "果酒"]:
 						inputs["粮食" if key in ["炊饭", "米酒"] else "野果"] = 2
 					for resource in g.stock:
@@ -142,7 +148,7 @@ func test_safeguards():
 	g = Fixture.village()
 	g.move_unit(2, 13)
 	g.production.pin(13, "炊饭")
-	g.production.plans[13].limit = 7
+	g.production.plans[13].limits["熟食"] = 7
 	for j in 2:
 		supply(g)
 		g.upgrade(13)
@@ -150,9 +156,9 @@ func test_safeguards():
 	g.production.reserve["粮食"] = 1
 	check(not g.simulate().possible, "max tier respects reserves")
 	g.stock["粮食"] = 3
-	g.production.plans[13].limit = 6
+	g.production.plans[13].limits["熟食"] = 6
 	check(g.simulate().details[13].amount == 7, "upgraded batch may exceed target")
-	g.production.plans[13].limit = 7
+	g.production.plans[13].limits["熟食"] = 7
 	g.end_turn()
 	check(g.stock["粮食"] == 1 and g.stock["熟食"] == 3, "reduced inputs with reserve, then four meals")
 
@@ -177,7 +183,7 @@ func test_board(ui, row, b):
 	if row == 0:
 		g.terrain[i] = Fixture.normal_site(b)
 		g.terrain[dest] = {
-			"伐木场": "原始森林", "采石场": "矿山", "果园": "花谷", "稻田": "河谷", "采药棚": "河谷"
+			"伐木场": "原始森林", "采石场": "矿山", "果园": "花谷", "稻田": "河谷", "采药棚": "河谷", "采泥场": "河谷"
 		}[b]
 	supply(g)
 	ui.click(ui.tile(i).get_center())
@@ -187,7 +193,7 @@ func test_board(ui, row, b):
 	var plan = g.production.plans[i]
 	if plan:
 		plan.paused = true
-		plan.limit = 9
+		plan.limits[g.Recipes.BOOK[plan.order[0]].product] = 9
 		g.production.pin(i, plan.order[-1])
 	var saved = plan.duplicate(true)
 	for tier in [1, 2]:

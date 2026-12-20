@@ -21,6 +21,7 @@ func _initialize():
 func test_offerings():
 	var cases = {
 		"精装贡品": [{"熟食": 3, "木桶": 1}, 4],
+		"陶封贡品": [{"陶器": 1, "酒水": 2}, 5],
 		"百年佳酿": [{"酒水": 3, "木桶": 1}, 6],
 		"山果贡品": [{"野果": 4}, 1],
 		"五谷贡品": [{"粮食": 4}, 1],
@@ -102,7 +103,7 @@ func test_industry():
 	check(chain.details[17].key == "陈年果酒" and chain.details[18].key == "百年佳酿", "premium route")
 	check(chain.stock["木桶"] == 1 and chain.stock["酒水"] == 1, "separate barrels for wine and tribute")
 	check(chain.stock["贡品"] == 5 and chain.stock["灵力"] == 3, "altar uses fresh tribute")
-	check(chain.stock["木材"] == 0 and chain.needs.next_penalty == 0, "wood shared with fire")
+	check(chain.stock["木材"] == 1 and chain.stock["石材"] == 1 and chain.needs.next_penalty == 0, "wood shared with fire")
 	p.stop_below["木材"] = 5
 	var low_wood = g.simulate()
 	check(low_wood.active == [18, 19], "wood gate stops workshops but leaves spirit row active")
@@ -121,9 +122,116 @@ func test_industry():
 	check(g.end_turn() and g.stock == chain.stock, "commit entire industrial chain once")
 
 
+func test_workshop_routes():
+	var g = Fixture.village()
+	var p = g.production
+	check(g.stock["铜钱"] == 0 and g.build(14, "简易工坊"), "starter workshop without blueprints")
+	for key in ["简锯", "刨板", "锯板"]:
+		var rank = ["简锯", "刨板", "锯板"].find(key) + 1
+		check(g.Recipes.stars(key).length() == rank, "displayed rank " + key)
+		check(g.Recipes.inputs(key) == {"木材": 5 - rank}, "material efficiency " + key)
+		check(g.Recipes.amount(key) == 2, "equal baseline " + key)
+	g.move_unit(1, 14)
+	g.stock["木材"] = 5
+	g.stock["石材"] = 4
+	g.stock["木板"] = 4
+	var plan = p.plans[14]
+	plan.limits["木板"] = 4
+	var step = g.simulate().details[14]
+	check(step.key == "简砌" and step.reasons["简锯"] == "已达目标", "plank target allows bricks")
+	p.targets["石砖"] = 2
+	g.stock["石砖"] = 2
+	check(g.simulate().details[14].key == "简桶", "barrels remain available")
+	p.reserve["木板"] = 1
+	check(not g.simulate().possible, "other product respects reserved inputs")
+	p.pin(14, "简砌")
+	check(not g.simulate().possible, "pinned product at target stops")
+	check(g.upgrade(14) and g.move_building(14, 15), "relocate multi-product building")
+	check(p.plans[15].limits == {"木板": 4} and p.plans[15].fixed == "简砌", "settings travel")
+	check(g.build(15, "锯木坊") and p.plans[15].limits.is_empty(), "rebuild clears limits")
+	g.stock["木材"] = 10
+	g.stock["木板"] = 5
+	p.targets["木板"] = 5
+	check(not g.simulate().possible, "old workshop does not silently consume planks")
+	p.toggle(15, "拼桶")
+	check(g.simulate().details[15].key == "拼桶", "opt in to secondary product")
+
+
+func test_pottery():
+	var g = Fixture.village()
+	g.terrain[5] = "黏土滩"
+	g.stock["木板"] = 2
+	g.stock["石砖"] = 2
+	check(g.build(5, "采泥场") and g.build(14, "窑场"), "clay and kiln")
+	g.stock["木材"] = 2
+	g.stock["酒水"] = 2
+	g.stock["熟食"] = 4
+	for i in 4:
+		g.move_unit(i, [5, 14, 18, 19][i])
+	g.production.pin(14, "烧陶")
+	var preview = g.simulate()
+	check(preview.details[18].key == "陶封贡品" and preview.details[18].amount == 5, "fresh pottery")
+	check(preview.stock["黏土"] == 1 and preview.stock["陶器"] == 1 and preview.stock["酒水"] == 0, "clay costs")
+	check(preview.stock["贡品"] == 4 and preview.stock["灵力"] == 3, "same month offering")
+	check(g.end_turn() and g.stock == preview.stock and g.stock["铜钱"] == 0, "exact pottery settlement")
+	g.stock["木材"] = 10
+	g.production.pin(14, "烧炭")
+	g.turns = 9
+	var winter = g.simulate()
+	check(winter.needs.coal == 1 and winter.needs.wood == 0 and winter.stock["木炭"] == 1, "fresh coal fuels winter")
+	var rain = g.Seasons.Weather.report("腐蚀酸雨", 0, 1, 60)
+	check(g.Recipes.weather_bonus("烧砖", rain) == -1 and g.Recipes.weather_bonus("烧陶", rain) == 0, "acid rain follows product")
+	for weather in ["天地异变", "遮天蔽日", "天雷降世"]:
+		var report = g.Seasons.Weather.report(weather, 0, 1, 80)
+		for b in ["简易工坊", "制药坊", "窑场", "采泥场"]:
+			var applies = weather == "天地异变" or (b == "采泥场") == (weather == "遮天蔽日")
+			check(report.output.get(b, 0) == -int(applies), weather + b)
+
+
+func test_heat_and_clinic():
+	var g = Fixture.village()
+	var p = g.production
+	# 热力需求、库存木、库存炭、应烧木、应烧炭、实际热力。
+	for c in [[1, 1, 1, 1, 0, 1], [1, 0, 1, 0, 1, 1], [3, 3, 1, 0, 1, 3],
+			[5, 2, 2, 2, 1, 5], [5, 1, 2, 0, 2, 5], [5, 1, 1, 1, 1, 4], [6, 4, 2, 0, 2, 6]]:
+		var stock = g.stock.duplicate()
+		stock["木材"] = c[1]
+		stock["木炭"] = c[2]
+		var n = p.upkeep(g, stock, true, c[0], 0)
+		check(n.wood == c[3] and n.coal == c[4] and n.fuel == c[5], "heat mix " + str(c))
+		check(stock["木材"] == c[1] - c[3] and stock["木炭"] == c[2] - c[4], "fuel deduction")
+	g.stock["木板"] = 15
+	g.stock["石砖"] = 10
+	check(g.build(8, "医馆") and g.build(14, "制药坊"), "clinic industry")
+	g.stock["木材"] = 0
+	g.stock["木炭"] = 1
+	g.stock["灵草"] = 2
+	g.stock["药品"] = 1
+	p.reserve["木炭"] = 1
+	p.reserve["药品"] = 1
+	check(not g.end_turn() and g.stock["药品"] == 1, "idle consumes nothing")
+	g.move_unit(1, 14)
+	var result = g.simulate()
+	check(result.needs.next_penalty == 2 and result.stock["药品"] == 3, "reserved medicine and charcoal")
+	p.reserve["药品"] = 0
+	result = g.simulate()
+	check(result.needs.relief == 1 and result.needs.medicine == 3 and result.needs.next_penalty == 1, "fresh medicine")
+	check(g.upgrade(8) and g.simulate().needs.medicine == 2, "second tier dose")
+	check(g.upgrade(8) and g.simulate().needs.medicine == 1, "third tier dose")
+	g.add_unit(7)
+	g.move_unit(4, 8)
+	result = g.simulate()
+	check(result.needs.relief == 2 and result.needs.next_penalty == 0, "white snake treats double shortage")
+	check(result == g.simulate() and g.end_turn() and g.stock == result.stock, "clinic preview is pure")
+	g.stock["熟食"] = 5
+	g.stock["灵草"] = 2
+	p.reserve["木炭"] = 0
+	check(g.simulate().needs.medicine == 0 and g.simulate().needs.coal == 1, "healthy village saves medicine")
+
+
 func test_materials():
 	var g = Fixture.village()
-	check(g.stock.size() == 12 and g.build(3, "采石场"), "new mountain")
+	check(g.stock.size() == 17 and g.build(3, "采石场"), "new mountain")
 	g.move_unit(0, 0)
 	g.move_unit(1, 3)
 	g.stock["熟食"] = 8
@@ -322,16 +430,16 @@ func test_targets():
 
 	g.stock["熟食"] = 18
 	p.targets["熟食"] = 20
-	p.plans[13].limit = 30
+	p.plans[13].limits["熟食"] = 30
 	check(g.end_turn() and g.stock["熟食"] == 20, "18 plus 6 minus 4")
 	check(g.simulate().details[13].status == "已达目标", "global target stops next batch")
 	check(g.end_turn() and g.stock["熟食"] == 16, "upkeep while kitchen idle")
 	check(g.end_turn() and g.stock["熟食"] == 18, "resume under target")
-	p.plans[13].limit = 17
+	p.plans[13].limits["熟食"] = 17
 	check(g.simulate().details[13].status == "已达目标", "lower local target")
 	p.targets["熟食"] = 0
 	check(g.simulate().details[13].status == "已达目标", "local only")
-	p.plans[13].limit = 0
+	p.plans[13].limits["熟食"] = 0
 	check(g.simulate().details[13].amount == 6, "both targets disabled")
 
 	check(g.build(14, "厨房"), "second kitchen")
@@ -358,7 +466,7 @@ func test_swap():
 
 	p.pin(13, "烤山果")
 	p.pin(14, "烤山果")
-	p.plans[13].limit = 6
+	p.plans[13].limits["熟食"] = 6
 	g.add_unit(6)
 	g.move_unit(4, 13)
 	g.move_unit(0, 14)
@@ -371,13 +479,13 @@ func test_swap():
 	)
 	check(not g.move_building(13, 19), "reject different area")
 	check(
-		g.move_building(13, 14) and g.slots[14] == 4 and p.plans[14].limit == 6,
+		g.move_building(13, 14) and g.slots[14] == 4 and p.plans[14].limits["熟食"] == 6,
 		"swap plan and worker"
 	)
 	check(g.simulate().outputs[2]["熟食"] == 5, "new order changes production")
 	check(g.move_building(14, 17) and g.buildings[14] == "" and not p.plans[14], "move to land")
 	p.toggle(17, "烤山果")
-	check(p.plans[13].disabled.is_empty(), "independent state")
+	check(p.plans[13].disabled == ["煎药"], "independent state")
 	g.stock["木材"] = 10
 	g.stock["木板"] = 3
 	g.stock["石砖"] = 1
@@ -502,6 +610,41 @@ func press(ui, key):
 		ui._input(event)
 
 
+func test_industry_panel():
+	var ui = Main.new()
+	ui.game = Fixture.village()
+	root.add_child(ui)
+	var g = ui.game
+	g.stock["木板"] = 2
+	g.stock["石砖"] = 2
+	g.stock["黏土"] = 2
+	ui.click(ui.tile(14).get_center())
+	await redraw(ui)
+	check(ui.choices.size() == 8, "all workshops offered")
+	for j in ui.choices.size():
+		var rect = ui.choice_rect(j)
+		check(Rect2(198, 201, 1204, 459).encloses(rect), "workshop within dialog")
+		for earlier in j:
+			check(not rect.intersects(ui.choice_rect(earlier)), "independent choices")
+	ui.click(ui.choice_rect(ui.choices.find("窑场")).get_center())
+	g.move_unit(1, 14)
+	ui.click(ui.tile(14).position + Vector2(55, 94))
+	ui.click(ui.choice_rect(ui.choices.find("生产配方")).get_center())
+	await redraw(ui)
+	press(ui, ["limit", "木炭", 1])
+	await redraw(ui)
+	press(ui, ["limit", "陶器", 5])
+	await redraw(ui)
+	press(ui, ["limit", "石砖", 1])
+	await redraw(ui)
+	var limits = g.production.plans[14].limits
+	check(limits == {"木炭": 1, "陶器": 5, "石砖": 1}, "three independent limits")
+	g.stock["木炭"] = 1
+	check(g.simulate().details[14].key == "烧陶", "skip only targeted product")
+	ui.queue_free()
+	await process_frame
+
+
 func test_panel():
 	var ui = Main.new()
 	ui.game = Fixture.village()
@@ -527,7 +670,7 @@ func test_panel():
 	await redraw(ui)
 	press(ui, ["limit", "熟食", 5])
 	await redraw(ui)
-	check(p.plans[13].paused and p.plans[13].limit == 5, "pause and limit")
+	check(p.plans[13].paused and p.plans[13].limits["熟食"] == 5, "pause and limit")
 	press(ui, ["move"])
 	ui.click(ui.tile(16).get_center())
 	check(g.buildings[16] == "厨房" and p.plans[16].paused, "relocate via panel")
@@ -553,6 +696,19 @@ func test_panel():
 	press(ui, ["target", "野果", 5])
 	await redraw(ui)
 	press(ui, ["reserve", "贡品", 1])
+	await redraw(ui)
+	press(ui, ["done"])
+	ui.click(Vector2(325, 87))
+	await redraw(ui)
+	check(ui.dialog == "inventory" and ui.panel.industry_page, "industry shortcut")
+	press(ui, ["reserve", "木炭", 1])
+	await redraw(ui)
+	press(ui, ["target", "陶器", 5])
+	await redraw(ui)
+	check(p.reserve["木炭"] == 1 and p.targets["陶器"] == 5, "new material controls")
+	press(ui, ["stock_tab", false])
+	await redraw(ui)
+	press(ui, ["stock_tab", true])
 	await redraw(ui)
 	press(ui, ["done"])
 	check(p.reserve["木材"] == 1 and p.targets["野果"] == 5 and p.reserve["贡品"] == 1, "stock policy")
@@ -624,9 +780,13 @@ func run():
 	test_offerings()
 	test_industry()
 	test_materials()
+	test_workshop_routes()
+	test_pottery()
+	test_heat_and_clinic()
 	test_fallback()
 	test_targets()
 	test_swap()
+	await test_industry_panel()
 	await test_panel()
 	print("Production checks: %d, failures: %d" % [assertions, failures])
 	quit(failures)

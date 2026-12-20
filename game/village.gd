@@ -11,6 +11,9 @@ const BUILD_COST = 3
 const SPECIAL_COSTS = {
 	"锯木坊": {"木材": 4},
 	"石匠坊": {"木材": 4},
+	"窑场": {"木板": 2, "石砖": 2},
+	"制药坊": {"木板": 2, "石砖": 1},
+	"医馆": {"木板": 3, "石砖": 1},
 	"住房": {"木板": 2},
 	"招妖幡": {"木板": 3},
 	"木器坊": {"木板": 3},
@@ -21,20 +24,21 @@ const SPECIAL_COSTS = {
 const UPGRADE_COST = [{"木板": 3, "石砖": 1}, {"木板": 5, "石砖": 3}]
 const SOURCES = {
 	"木材": "在松树林建伐木场", "石材": "在岩石群建采石场",
-	"木板": "在工坊用锯木坊加工木材", "石砖": "在工坊用石匠坊加工石材"
+	"木板": "用简易工坊或锯木坊加工木材", "石砖": "用简易工坊或石匠坊加工石材"
 }
 const WINE = 2
 const BASE_POP = 6
 const FOOD = 5
 const RESOURCES = [
 	"木材", "石材", "木板", "石砖", "木桶", "灵草",
-	"野果", "粮食", "熟食", "酒水", "贡品", "灵力"
+	"野果", "粮食", "熟食", "酒水", "贡品", "灵力",
+	"黏土", "陶器", "木炭", "药品", "铜钱"
 ]
 const ROWS = [["后山", "采集"], ["村落", "保障"], ["工坊", "加工"], ["灵境", "供奉"]]
 const OPTIONS = [
-	["伐木场", "果园", "稻田", "采石场", "采药棚"],
-	["住房", "招妖幡"],
-	["厨房", "酿酒坊", "锯木坊", "石匠坊", "木器坊"],
+	["伐木场", "果园", "稻田", "采石场", "采药棚", "采泥场"],
+	["住房", "招妖幡", "医馆"],
+	["厨房", "酿酒坊", "锯木坊", "石匠坊", "木器坊", "简易工坊", "窑场", "制药坊"],
 	["贡品坊", "祭坛"]
 ]
 const Recipes = preload("res://data/recipes.gd")
@@ -47,8 +51,9 @@ const VOICE = ["塔底传来微弱的鼾声……", "小的们，本王醒啦！
 const YAO = ["野猪妖", "兔子精", "狸猫妖", "狐狸精", "黑熊精", "松鼠妖", "小鼠精", "白蛇精"]
 const FUR = ["bd795b", "f5e4ce", "bb7f49", "ec7945", "765347", "d4914c", "93abb8", "85cca0"]
 const JOB = ["伐木场", "稻田", "酿酒坊", "祭坛", "采石场", "果园", "厨房", "采药棚"]
-const HELPERS = {"住房": 1, "招妖幡": 3}
-const BONUS = {"住房": 1, "招妖幡": 1}
+const HELPERS = {"住房": 1, "招妖幡": 3, "医馆": 7}
+const BONUS = {"住房": 1, "招妖幡": 1, "医馆": 1}
+const MEDICINE_COST = [3, 2, 1]
 const OPENING = {13: "厨房", 18: "贡品坊", 19: "祭坛"}
 
 var terrain = []
@@ -84,7 +89,7 @@ func _init(seed_value = null):
 	opening[terrain.find("松树林")] = "伐木场"
 	var food = Terrain.SITES[landscape.food].options[0]
 	opening[terrain.find(landscape.food)] = food
-	message = "本局有%s。先派去伐木场、%s和厨房。建采石场，再用锯木坊和石匠坊制作升级材料。" % [landscape.food, food]
+	message = "本局有%s。先派去伐木场、%s和厨房。建采石场，再用简易工坊制作木板和石砖。" % [landscape.food, food]
 	for key in RESOURCES:
 		stock[key] = 0
 	stock["木材"] = 3
@@ -233,7 +238,8 @@ func job_row(kind):
 
 func specialty(kind):
 	var job = JOB[kind]
-	var label = job + " · " + Recipes.BOOK[Recipes.BUILDINGS[job][0]].product + " +1"
+	var products = Recipes.products(Recipes.BUILDINGS[job])
+	var label = job + " · " + (products[0] if products.size() == 1 else "产量") + " +1"
 	for b in HELPERS:
 		if HELPERS[b] == kind:
 			return label + "  /  " + b
@@ -268,9 +274,13 @@ func describe(b, tier = 0, bonus = 0):
 	match b:
 		"住房":
 			return "人口上限 +%d" % (BEDS[tier] + bonus)
+		"医馆":
+			return "%d 药抵 %d 减产" % [MEDICINE_COST[tier], 1 + bonus]
 		"招妖幡":
 			return "%d 食物 · %d 选 1" % [FOOD, PICKS[tier] + bonus]
-	return Recipes.label(Recipes.available(b, tier)[0], tier, bonus + output_bonus(b))
+	var key = Recipes.available(b, tier)[0]
+	var cal = calendar()
+	return Recipes.label(key, tier, bonus + output_bonus(b, cal) + Recipes.weather_bonus(key, cal.weather))
 
 
 func move_error(source, target):
@@ -571,9 +581,11 @@ func end_turn():
 		alert.record("季度", result.alert_gain, turns)
 	if turns % Seasons.MONTHS == 0 and not alert.besieged():
 		forecast_alerts[turns / Seasons.MONTHS + 1] = alert.value
-	message = "%s  ·  口粮 %d/%d  ·  篝火 %d/%d 木  |  %s" % [
+	message = "%s  ·  口粮 %d/%d  ·  篝火 %d/%d 热力  |  %s" % [
 		result.calendar.date, needs.fed, needs.need, needs.fuel, needs.due, result.label
 	]
+	if needs.medicine:
+		message += "  ·  医馆抵消 %d 点减产" % needs.relief
 	if production.penalty:
 		message += "  ·  下回合工坊、灵境每批 −%d" % production.penalty
 	if result.gathered:

@@ -7,8 +7,8 @@ const BENEFITS = [
 	["春雨绵绵", "百花齐放"], ["雨水充沛", "草木繁茂"],
 	["五谷丰登", "秋高气爽"], ["暖冬", "灵气涌动"]
 ]
-const MOUNTAIN = ["伐木场", "采石场", "果园", "稻田", "采药棚"]
-const WORKSHOPS = ["厨房", "酿酒坊", "锯木坊", "石匠坊", "木器坊"]
+const MOUNTAIN = ["伐木场", "采石场", "果园", "稻田", "采药棚", "采泥场"]
+const WORKSHOPS = ["厨房", "酿酒坊", "锯木坊", "石匠坊", "木器坊", "简易工坊", "窑场", "制药坊"]
 const SHRINES = ["贡品坊", "祭坛"]
 const PRODUCERS = MOUNTAIN + WORKSHOPS + SHRINES
 # 未指定季节的高阶天气可跨季出现。全村额外口粮按月计，不按人口倍增。
@@ -35,15 +35,15 @@ const RULES = {
 
 	"天雷降世": {"tier": 3, "effect": "所有工坊 −1", "group": WORKSHOPS},
 	"遮天蔽日": {"tier": 3, "effect": "后山 −1", "group": MOUNTAIN},
-	"天火焚山": {"tier": 3, "season": 1, "effect": "伐木 −2、用木 +1", "output": {"伐木场": -2}, "fuel": 1},
+	"天火焚山": {"tier": 3, "season": 1, "effect": "伐木 −2、需热 +1", "output": {"伐木场": -2}, "fuel": 1},
 	"灵气紊乱": {"tier": 3, "effect": "祭坛灵力 −1", "output": {"祭坛": -1}},
-	"腐蚀酸雨": {"tier": 3, "season": 0, "effect": "板、砖、桶 −1", "group": ["锯木坊", "石匠坊", "木器坊"]},
+	"腐蚀酸雨": {"tier": 3, "season": 0, "effect": "板、砖、桶 −1", "products": ["木板", "石砖", "木桶"]},
 
 	"九天雷劫": {"tier": 4, "effect": "工坊、灵境 −1", "group": WORKSHOPS + SHRINES},
-	"千里冰封": {"tier": 4, "season": 3, "effect": "后山 −1、用木 +2", "group": MOUNTAIN, "fuel": 2},
+	"千里冰封": {"tier": 4, "season": 3, "effect": "后山 −1、需热 +2", "group": MOUNTAIN, "fuel": 2},
 	"天狗食日": {"tier": 4, "effect": "贡品 −1、灵力 −2", "output": {"贡品坊": -1, "祭坛": -2}},
 	"天地异变": {"tier": 4, "effect": "所有生产 −1", "group": PRODUCERS},
-	"三昧真火": {"tier": 4, "effect": "用木 +3、口粮 +2", "fuel": 3, "food": 2}
+	"三昧真火": {"tier": 4, "effect": "需热 +3、口粮 +2", "fuel": 3, "food": 2}
 }
 const FINAL = ["后山 −1", "后山、工坊 −1", "后山、工坊、贡品 −1"]
 
@@ -67,8 +67,8 @@ static func report(name, season, base_fuel, alert):
 	var fuel = base_fuel + rule.get("fuel", 0)
 	return {
 		"name": name, "season": season, "fuel": fuel, "food": rule.get("food", 0),
-		"effect": rule.get("effect", "篝火每月 %d 木" % fuel),
-		"output": output, "adverse": rule.has("tier"), "tier": rule.get("tier", 0),
+		"effect": rule.get("effect", "篝火每月需 %d 热力" % fuel),
+		"output": output, "products": rule.get("products", []), "adverse": rule.has("tier"), "tier": rule.get("tier", 0),
 		"alert": alert
 	}
 

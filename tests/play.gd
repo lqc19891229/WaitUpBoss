@@ -160,7 +160,7 @@ func run():
 	ui.click(ui.tile(9).get_center())
 	ui.queue_redraw()
 	await process_frame
-	check(ui.choices == ["住房", "招妖幡"], "village build menu")
+	check(ui.choices == ["住房", "招妖幡", "医馆"], "village build menu")
 	ui.click(ui.choice_rect(ui.choices.find("招妖幡")).get_center())
 	check(ui.game.buildings[9] == "招妖幡", "build via board")
 	ui.click(ui.card(ui.game.hand.find(1)).get_center())

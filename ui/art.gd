@@ -104,6 +104,33 @@ func portrait(x, y, id, r):
 
 func symbol(x, y, resource):
 	match resource:
+		"铜钱":
+			dot(x, y, 13, "a46431")
+			dot(x, y - 1, 12, "ffcf67")
+			dot(x, y - 1, 9, "dc9237")
+			box(Rect2(x - 4, y - 5, 8, 8), INK, 1, "ffe299", 2)
+		"黏土":
+			poly(x, y, [-15, 5, -10, -5, 2, -12, 12, -6, 16, 5, 5, 12, -9, 10], "a75139")
+			poly(x, y, [-15, 5, -10, -5, 2, -12, 12, -6, 3, 3, -6, 5], "ee9c69")
+			poly(x, y, [-10, -5, 2, -12, 4, -6, -3, -2], "ffca92")
+		"陶器":
+			poly(x, y, [-7, -12, 7, -12, 6, -7, 13, 0, 9, 12, -8, 12, -13, 0, -6, -7], "c67148")
+			box(Rect2(x - 9, y - 14, 18, 5), "f2b375", 2)
+			line(x - 11, y, x + 11, y, "ffdb94", 3)
+			line(x - 9, y + 5, x + 9, y + 5, "7a4337", 2)
+		"木炭":
+			for j in [-1, 1, 0]:
+				var u = x + j * 7
+				var v = y + (4 if j else -6)
+				poly(u, v, [-8, 4, -6, -5, 1, -9, 8, -3, 6, 6, -4, 8], "495569")
+				poly(u, v, [-8, 4, -6, -5, 1, -9, 3, -3], "9aafbb")
+				poly(u, v, [3, -3, 8, -3, 6, 6, -4, 8], "262437")
+				line(u - 4, v + 7, u + 3, v + 5, "ff9657", 2)
+		"药品":
+			box(Rect2(x - 10, y - 8, 20, 22), "68bd9a", 6)
+			box(Rect2(x - 6, y - 14, 12, 7), "ea9872", 2)
+			line(x - 6, y + 3, x + 6, y + 3, "fff1ce", 4)
+			line(x, y - 3, x, y + 9, "fff1ce", 4)
 		"木材":
 			for i in range(2):
 				line(x - 9, y + i * 10 - 2, x + 8, y + i * 10 - 9, "b9774b", 10)
@@ -213,7 +240,12 @@ func hut(x, y, row, building):
 		line(x - 22, y - 11, x, y - 26, accent, 5)
 		line(x, y - 26, x + 22, y - 11, accent, 5)
 	line(x - 25, y + 23, x + 25, y + 23, "88634c", 4)
-	if building != "住房":
+	if building == "医馆":
+		symbol(x, y - 7, "药品")
+	elif building == "简易工坊":
+		line(x - 10, y + 4, x + 7, y - 16, "faca7e", 5)
+		line(x - 1, y - 21, x + 13, y - 10, "c0d4e3", 9)
+	elif building != "住房":
 		var recipe = Village.Recipes.BUILDINGS[building][0]
 		symbol(x, y - 7, Village.Recipes.BOOK[recipe].product)
 
@@ -307,6 +339,10 @@ func landscape_icon(x, y, terrain):
 				for j in [-8, 6]:
 					line(u - 2, y + j, u + 4, y + j, "d0da86", 2)
 					poly(u, y + j, [0, 0, 7, -8, 13, -8, 7, -2], "77b287")
+		"黏土滩":
+			poly(x, y, [-25, 6, 0, -7, 25, 6, 0, 20], "9c6249")
+			symbol(x - 6, y - 4, "黏土")
+			symbol(x + 9, y + 3, "黏土")
 		"岩石群", "矿山":
 			symbol(x, y - 9, "石材")
 			symbol(x - 10, y + 6, "石材")

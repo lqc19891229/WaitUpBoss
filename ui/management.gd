@@ -37,7 +37,8 @@ func effect(g, b, key, tier, bonus):
 		var required = Recipes.BOOK[key].get("tier", 0)
 		if tier < required:
 			return "%d 级解锁" % (required + 1)
-		return Recipes.label(key, tier, bonus + g.output_bonus(b))
+		var cal = g.calendar()
+		return Recipes.label(key, tier, bonus + g.output_bonus(b, cal) + Recipes.weather_bonus(key, cal.weather))
 	var value = g.describe(b, tier, bonus)
 	if b == "招妖幡" and tier == 2:
 		value += "  ·  保底一位进阶"
@@ -49,6 +50,8 @@ func hint(g, i):
 	match b:
 		"住房":
 			return "建成即生效。兔子精入驻可再增加 1 个床位。"
+		"医馆":
+			return "缺粮或缺燃料时自动用药一次，白蛇精入驻可多抵 1 点减产。保留的药品不动用。"
 		"招妖幡":
 			return "粮食和野果可以混用。额外支付 %d 酒水，候选全部为进阶小妖。" % g.WINE
 	if i < g.MOUNTAIN_SIZE:
@@ -61,6 +64,8 @@ func hint(g, i):
 		detail = "已指定「%s」" % plan.fixed
 	elif g.slots[i] < 0:
 		detail = "派小妖入驻后开工"
+	if b in g.OPTIONS[2]:
+		return detail + "  ·  同种产品星级越高越省料。点「生产配方」调整路线。"
 	return "%s  ·  每次一批，升级保留住户及生产设置。" % detail
 
 
@@ -96,7 +101,7 @@ func draw(ui):
 		var key = keys[j]
 		var y = top + 176 + j * 48
 		ui.box(Rect2(278, y - 22, 1044, 44), DARK, 7)
-		ui.txt(297, y, 170, key, 19, ui.PAPER, HORIZONTAL_ALIGNMENT_LEFT, true)
+		ui.txt(297, y, 182, key + "  " + Recipes.stars(key) if row == 2 else key, 19, ui.PAPER, HORIZONTAL_ALIGNMENT_LEFT, true)
 		ui.txt(493, y, 365, effect(g, b, key, left, total) + extra, 18, ui.MUTE if full else ui.PAPER)
 		ui.mid(865, y, 42, "→", 21, ui.GOLD)
 		ui.txt(927, y, 376, effect(g, b, key, right, total) + extra, 18, JADE)
