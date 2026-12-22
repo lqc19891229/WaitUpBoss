@@ -466,8 +466,9 @@ func _construct(i, b, cost, prepaid = false):
 		return false
 	if buildings[i] == b:
 		return false
-	if not trade.unlocked(b):
-		message = "还未学会建造%s，去山下商路购买蓝图。" % b if b in trade.deck else "%s蓝图本局不售。" % b
+	var random = Buildings.is_random(b)
+	if random and not prepaid and cards.random_count(b) <= 0:
+		message = "没有%s建筑卡，请完成大王任务或向商人购买。" % b
 		return false
 	if not prepaid:
 		var protected = building_reserve_error(b, cost, i)
@@ -489,6 +490,9 @@ func _construct(i, b, cost, prepaid = false):
 				stock[key] += cost[key]
 		message = error
 		return false
+	# 已付费待放置的卡在准备时已从卡包取出；直接改建在成功后扣卡。
+	if random and not prepaid:
+		cards.take_random(b)
 	if card_mode:
 		cards.bind_source(i, cards.source_for(self, b, i))
 	if cards.guest_plot == i:

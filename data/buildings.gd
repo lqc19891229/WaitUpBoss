@@ -1,7 +1,7 @@
 extends RefCounted
 
-# 建筑类型、建材、解锁价格、配方入口与村落能力共用一份配置。
-# BLUEPRINTS 外的建筑开局可建。未单列建材的建筑使用基础木材。
+# 建筑类型、建材、随机卡售价、配方入口与村落能力共用一份配置。
+# RANDOM_PRICES 外的建筑是基础建筑。随机建筑必须持有一张对应卡片。
 const BASE_COST = 3
 # 图鉴和生产结算按用途分类，卡牌棋盘的建筑格不分类型。
 const ROWS = [["采集", "原料"], ["民生", "保障"], ["加工", "加工"]]
@@ -10,7 +10,7 @@ const OPTIONS = [
 	["简陋住房", "招妖幡", "医馆", "食堂"],
 	["简易厨房", "酿酒坊", "锯木坊", "石匠坊", "木器坊", "简易工坊", "窑场", "制药坊", "大厨房"],
 ]
-const BLUEPRINTS = {
+const RANDOM_PRICES = {
 	"锯木坊": 8, "石匠坊": 8, "木器坊": 10, "酿酒坊": 12,
 	"窑场": 12, "制药坊": 10, "医馆": 10, "食堂": 10, "大厨房": 12,
 }
@@ -71,7 +71,11 @@ static func region(b):
 	return -1
 
 
-static func group(b, trade):
-	if b not in BLUEPRINTS:
+static func is_random(b):
+	return b in RANDOM_PRICES
+
+
+static func group(b, cards):
+	if not is_random(b):
 		return 0
-	return 1 if trade.unlocked(b) else 2
+	return 1 if cards.random_count(b) > 0 else 2

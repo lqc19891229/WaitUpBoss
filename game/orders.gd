@@ -6,6 +6,7 @@ var offers = []
 var completed = []
 var selected = -1
 var progress = {}
+var building_rewards = []
 
 
 func _init(map_seed):
@@ -13,6 +14,14 @@ func _init(map_seed):
 	rng.seed = hash(["orders", map_seed])
 	for stage in STAGES:
 		offers.append([stage[0], stage[rng.randi_range(1, stage.size() - 1)]])
+	# 每个非终局阶段奖励一张随机建筑卡；固定种子防止改接任务刷卡。
+	var pool = preload("res://data/buildings.gd").RANDOM_PRICES.keys()
+	for i in goal - 1:
+		building_rewards.append(pool.pop_at(rng.randi_range(0, pool.size() - 1)))
+
+
+func reward_card():
+	return building_rewards[completed.size()] if completed.size() < building_rewards.size() else ""
 
 
 func current():
@@ -80,6 +89,7 @@ func claim(g):
 	if g.finished() or not ready(g):
 		return false
 	var order = current()
+	var reward = reward_card()
 	for key in cost():
 		g.stock[key] -= order.goals[key]
 	for key in order.reward:
@@ -93,7 +103,8 @@ func claim(g):
 		g.profile.record_win()
 	else:
 		g.alert.record("任务", g.Alert.ORDERS[completed.size() - 1], g.turns)
-		g.message = "完成「%s」，获得 %s。请选择下一道任务。" % [order.name, g.material_label(order.reward)]
+		g.cards.grant_random(reward)
+		g.message = "完成「%s」，获得%s建筑卡 ×1、%s。请选择下一道任务。" % [order.name, reward, g.material_label(order.reward)]
 		g.waiting.append(g.visitors.pop_back())
 		g.settle_waiting()
 		if g.waiting:

@@ -13,11 +13,11 @@
 | 地图资源池、储量、储备牌堆、可建类型、地形加成 | [terrain.gd](../data/terrain.gd) | [资源手牌与落点提示](../ui/monthly_hand.gd) |
 | 资源格配对、储量扣减、废卡堆、补抽、合成扣料、帮工 | [monthly_cards.gd](../game/monthly_cards.gd) | [棋盘交互](../ui/main.gd) |
 | 小妖派遣、床位、招募、月结 | [village.gd](../game/village.gd) | [棋盘与岗位](../ui/main.gd) |
-| 建筑分类、造价、蓝图、等级效果 | [buildings.gd](../data/buildings.gd) | [建筑图鉴](../ui/catalog.gd) · [管理与拆除](../ui/management.gd) |
+| 建筑分类、造价、随机卡售价、等级效果 | [buildings.gd](../data/buildings.gd) | [建筑图鉴](../ui/catalog.gd) · [管理与拆除](../ui/management.gd) |
 | 配方星级、原料、生产预览与结算 | [recipes.gd](../data/recipes.gd) · [production.gd](../game/production.gd) | [配方、库存与口粮](../ui/production_panel.gd) |
 | 任务池、进度、交付与通关 | [任务配置](../data/orders.gd) · [任务结算](../game/orders.gd) | [任务卡](../ui/orders_panel.gd) |
 | 大王能力、胜场和本机存档 | [king_profile.gd](../game/king_profile.gd) | [能力面板](../ui/orders_panel.gd) |
-| 商人偏好、货单、定价、蓝图轮换 | [trade.gd](../game/trade.gd) | [商路](../ui/trade_panel.gd) |
+| 商人偏好、货单、定价、随机建筑卡轮换 | [trade.gd](../game/trade.gd) | [商路](../ui/trade_panel.gd) |
 | 季节产量、篝火热力、天气概率 | [seasons.gd](../data/seasons.gd) · [weather.gd](../data/weather.gd) | [四季历](../ui/production_panel.gd) |
 | 警戒计分、隐匿、天劫期限 | [alert.gd](../game/alert.gd) | [警戒条与详情](../ui/alert_panel.gd) |
 | 双方属性、敌阵、选敌与战斗结算 | [combat.gd](../data/combat.gd) · [battle.gd](../game/battle.gd) | [演武场](../ui/battle_panel.gd) |
@@ -26,13 +26,13 @@
 
 ## 棋盘与结算
 
-卡牌模式下，内部索引 0～3 对应资源区，4～17 对应建筑区。界面为两个区域分别从 1 开始编号。资源牌编号保存在 `cards.sources`，对应的建筑位置保存在 `cards.links`，空位用 `-1` 表示。每次移动、交换、改建或拆除建筑时同步更新关联。公开牌位的实例保存在 `cards.resource_cards`，独立的 `id`、`capacity`、`remaining` 标识每张牌；`resource_deck` 与 `discard_pile` 保存剩余储备牌和耗尽牌。图鉴仍按采集、民生、加工分类。
+卡牌模式下，内部索引 0～3 对应资源区，4～17 对应建筑区。界面为两个区域分别从 1 开始编号。资源牌编号保存在 `cards.sources`，对应的建筑位置保存在 `cards.links`，空位用 `-1` 表示。每次移动、交换、改建或拆除建筑时同步更新关联。公开牌位的实例保存在 `cards.resource_cards`，独立的 `id`、`capacity`、`remaining` 标识每张牌；`resource_deck` 与 `discard_pile` 保存剩余储备牌和耗尽牌。图鉴仍按采集、民生、加工分类。基础建筑可用库存重复合成；随机建筑卡以 `cards.random_cards` 记录各类型数量，由 `orders.building_rewards` 和 `trade.buy_card()` 发放。准备待建牌时预扣一张随机卡及建材，取消全退，成功放置不再扣费；直接改建成功后扣除一张随机卡。
 
 用 `game.category(i)` 获取格中建筑的生产类别。采集与加工分两阶段，阶段内按格号排序。食堂、医馆、住房和任务计数扫描全部建筑。固定地形和旧分区只用于预建村庄的回归测试。卡牌模式中的 `production.simulate()` 返回 `resource_usage`，试算不改储量，`Village.end_turn()` 在提交当月实际产量后调用 `cards.consume()` 扣量、移入废卡堆并补抽。
 
 ## 局外成长存档
 
-正式游戏使用 `user://king_growth.cfg` 记录累计通关次数，开局按胜场应用能力。单独创建 Village 且不传入第三个参数时仅使用内存记录。测试存档使用独立文件，验证完成后删除。现有村庄、任务进度和已购蓝图不跨局。
+正式游戏使用 `user://king_growth.cfg` 记录累计通关次数，开局按胜场应用能力。单独创建 Village 且不传入第三个参数时仅使用内存记录。测试存档使用独立文件，验证完成后删除。现有村庄、任务进度和持有随机建筑卡不跨局。
 
 ## 自动化测试
 
@@ -56,9 +56,9 @@ godot --headless --script tests/orders.gd
 | [play.gd](../tests/play.gd) | 村庄基础操作、生产与任务流程 |
 | [production.gd](../tests/production.gd) | 配方切换、生产目标、库存保护、口粮与短缺 |
 | [buildings.gd](../tests/buildings.gd) | 建造、移动、升级、改建与拆除 |
-| [catalog.gd](../tests/catalog.gd) | 建筑图鉴、蓝图状态和建造界面 |
-| [terrain.gd](../tests/terrain.gd) | 1,000 张地图的资源分布，以及具备指定蓝图的 100 局产业路线 |
-| [trade.gd](../tests/trade.gd) | 商人到访、预告、交易价格、保留量、购买蓝图与重开 |
+| [catalog.gd](../tests/catalog.gd) | 建筑图鉴、随机卡持有状态和建造界面 |
+| [terrain.gd](../tests/terrain.gd) | 1,000 张地图的资源分布，以及购买指定随机建筑卡的 100 局产业路线 |
+| [trade.gd](../tests/trade.gd) | 商人到访、预告、交易价格、保留量、购买建筑卡与重开 |
 | [basic.gd](../tests/basic.gd) | 对同一批 100 张地图分别验证不交易和只买卖物资两条路线 |
 | [seasons.gd](../tests/seasons.gd) | 四季产量、冬季燃料和跨季结算 |
 | [weather.gd](../tests/weather.gd) | 天气概率、灾害效果与跨年预报 |

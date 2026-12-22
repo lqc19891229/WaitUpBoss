@@ -263,8 +263,8 @@ func pick(index):
 		"build":
 			if game.buildings[plot] == action:
 				return
-			if not game.trade.unlocked(action):
-				if action in game.trade.deck:
+			if game.Buildings.is_random(action) and game.cards.random_count(action) <= 0:
+				if game.trade.available_card(action):
 					market.open(self, plot, action)
 				else:
 					catalog.open(self, plot, action)
@@ -429,7 +429,11 @@ func click(p):
 	if orders_panel.click(self, p) or game.locked():
 		return
 	if game.card_mode and not game.cards.has_building() and monthly.rect(game.cards.BUILDING).has_point(p):
-		catalog.open(self)
+		var free = game.buildings.find("", game.cards.SITE_COUNT)
+		if game.cards.random_total() > 0 and free >= 0:
+			open_build(free, 1)
+		else:
+			catalog.open(self)
 		return
 	var index = monthly.at(game, p)
 	if index >= 0:

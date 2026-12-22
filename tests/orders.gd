@@ -24,7 +24,9 @@ func test_deal():
 	for seed_value in 100:
 		var g = Village.new(seed_value, true)
 		var o = g.orders
-		check(o.offers == Village.new(seed_value, true).orders.offers, "seeded orders")
+		var other = Village.new(seed_value, true).orders
+		check(o.offers == other.offers and o.building_rewards == other.building_rewards, "seeded orders and random rewards")
+		check(o.building_rewards.size() == 4 and o.building_rewards.all(func(b): return g.Buildings.is_random(b)), "four valid card rewards")
 		check(o.offers.size() == o.goal and not o.current(), "five stages")
 		for pair in o.offers:
 			check(pair.size() == 2 and pair[0] != pair[1], "two different offers")
@@ -60,8 +62,10 @@ func test_progress():
 	o.accept(g, 0)
 	check(not o.progress and o.ready(g), "switch clears counters and checks existing buildings")
 	var stock = g.stock["木材"]
-	check(o.claim(g) and g.stock["木材"] == stock + 6 and g.kinds.size() == 5, "reward immediately")
-	check(not o.claim(g) and g.stock["木材"] == stock + 6, "no duplicate claim")
+	var reward = o.reward_card()
+	var held = g.cards.random_count(reward)
+	check(o.claim(g) and g.stock["木材"] == stock + 6 and g.kinds.size() == 5 and g.cards.random_count(reward) == held + 1, "reward immediately includes one random card")
+	check(not o.claim(g) and g.stock["木材"] == stock + 6 and g.cards.random_count(reward) == held + 1, "no duplicate claim")
 	o.accept(g, 0)
 	g.stock["粮食"] = 100
 	g.move_unit(1, 13)

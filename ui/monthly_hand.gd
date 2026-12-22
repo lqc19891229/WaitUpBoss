@@ -71,7 +71,7 @@ func hint(g, index):
 				effect += "  ·  %s +1" % site.extra
 			return "%s  ·  储量 %d/%d  →  %s  →  %s%s  ·  %s" % [c.name, c.remaining, c.capacity, " / ".join(site.options), outputs(g, site), effect, tip]
 		"建筑":
-			return "已付 %s，放到高亮的建筑空格。右键点建筑牌可退回全部建材。" % g.material_label(c.cost)
+			return "已付 %s，放到高亮的建筑空格。右键取消可退回全部建材%s。" % [g.material_label(c.cost), "及随机卡" if c.get("random", false) else ""]
 		"小妖":
 			if g.cards.guest_plot >= 0:
 				return "已在%s帮工，右键点击建筑可召回。" % g.buildings[g.cards.guest_plot]
@@ -134,7 +134,7 @@ func draw(ui):
 		var guest = i == Deck.HELPER
 		var tone = LILAC if guest else ui.GOLD
 		var active = focus == i or ui.hovered(r)
-		ui.mid(x, 701, r.size.x, "本月帮工" if guest else "建筑牌", 17, tone, true)
+		ui.mid(x, 701, r.size.x, "本月帮工" if guest else "建筑卡包 · %d" % deck.random_total(), 17, tone, true)
 		ui.box(r, "415c54" if active else ("32384c" if guest else "383d34"), 10, tone, 2 if active else 1)
 		var title = "合成建筑牌"
 		var label = "消耗库存  ›"
@@ -146,8 +146,11 @@ func draw(ui):
 		else:
 			if deck.has_building():
 				title = deck.hand[i].name
-				label = "放到建筑格"
-			var b = title if deck.has_building() else "简易工坊"
+				label = "随机卡·待放置" if deck.hand[i].get("random", false) else "基础卡·待放置"
+			elif deck.random_total() > 0:
+				title = "选择建筑卡"
+				label = "随机卡 %d 张 ›" % deck.random_total()
+			var b = deck.hand[i].name if deck.has_building() else (deck.random_cards.keys()[0] if deck.random_total() > 0 else "简易工坊")
 			ui.hut(x + 71, 789, g.Buildings.region(b), b)
 		ui.mid(x + 3, 829, 136, title, 19, ui.PAPER, true)
 		ui.box(Rect2(x + 6, 844, 130, 27), ui.INK, 6)

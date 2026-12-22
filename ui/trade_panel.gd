@@ -12,13 +12,13 @@ var selected = ""
 var quantity = 1
 var notice = ""
 var origin_plot = -1
-var focus_plan = ""
+var focus_card = ""
 
 
 func open(ui, plot = -1, building = ""):
 	ui.show_panel("trade")
 	origin_plot = plot
-	focus_plan = building
+	focus_card = building
 	controls.clear()
 	notice = ""
 	var market = ui.game.trade
@@ -27,7 +27,7 @@ func open(ui, plot = -1, building = ""):
 	quantity = 1
 	if building:
 		var price = ui.game.material_label(ui.game.build_cost(building))
-		notice = "%s须先购图，建造另需 %s。" % [building, price]
+		notice = "%s每张卡限建一次，建造另需 %s。" % [building, price]
 		if building not in market.offers:
 			notice += "这位商人没有携带，留意后续商队。"
 		elif not market.present(ui.game):
@@ -91,9 +91,9 @@ func draw(ui):
 	ui.line(163, 174, 1437, 174, "52716b")
 	draw_goods(ui, m)
 	draw_order(ui, m, here)
-	draw_plans(ui, m, here)
+	draw_cards(ui, m, here)
 	ui.line(163, 746, 1437, 746, "52716b")
-	var hint = "交易不推进月份。卖出会留足最低保留量。购图仅解锁建造，建材另付。"
+	var hint = "交易不推进月份。卖出会留足最低保留量。购卡进入卡包，建造另付建材，每张限建一次。"
 	if not here:
 		hint = "商人尚未抵达，可以提前备货。预告期间无法成交。"
 	ui.txt(167, 772, 1240, notice if notice else hint, 19, ui.GOLD if notice else ui.PAPER)
@@ -174,21 +174,21 @@ func draw_order(ui, m, here):
 	button(ui, ["exchange"], Rect2(910, 371, 503, 49), action + "   ·   %d 文 × %d" % [price, quantity], not reason, not reason)
 
 
-func draw_plans(ui, m, here):
+func draw_cards(ui, m, here):
 	var g = ui.game
-	ui.txt(892, 475, 529, "建筑蓝图   /   已获 %d 张，本局共 %d 张" % [m.learned.size(), m.deck.size()], 21, ui.GOLD, HORIZONTAL_ALIGNMENT_LEFT, true)
+	ui.txt(892, 475, 529, "随机建筑卡   /   卡包 %d 张 · 本次售出 %d/%d" % [g.cards.random_total(), m.sold.size(), m.offers.size()], 21, ui.GOLD, HORIZONTAL_ALIGNMENT_LEFT, true)
 	if not m.offers:
-		ui.mid(887, 594, 548, "本局商路的蓝图已集齐，可重复建造。", 20, JADE)
+		ui.mid(887, 594, 548, "本次没有建筑卡。", 20, JADE)
 	for j in m.offers.size():
 		var b = m.offers[j]
 		var y = 505 + j * 78
-		var cost = Trade.BLUEPRINTS[b]
-		var known = m.unlocked(b)
-		var ok = here and not known and g.stock["铜钱"] >= cost
-		var price = "已学会" if known else "购图 %d 文" % cost
-		if not known and not ok:
-			price = "%d 文 · 差 %d" % [cost, cost - g.stock["铜钱"]] if here else "蓝图 %d 文" % cost
-		ui.box(Rect2(888, y, 548, 70), DARK, 10, ui.GOLD if b == focus_plan else "41615c")
+		var cost = Trade.CARD_PRICES[b]
+		var sold = b in m.sold
+		var ok = here and not sold and g.stock["铜钱"] >= cost
+		var price = "本次售罄" if sold else "购卡 %d 文" % cost
+		if not sold and not ok:
+			price = "%d 文 · 差 %d" % [cost, cost - g.stock["铜钱"]] if here else "建筑卡 %d 文" % cost
+		ui.box(Rect2(888, y, 548, 70), DARK, 10, ui.GOLD if b == focus_card else "41615c")
 		ui.hut(935, y + 35, g.Buildings.region(b), b)
 		ui.txt(981, y + 21, 91, b, 20, ui.PAPER, HORIZONTAL_ALIGNMENT_LEFT, true)
 		ui.txt(1075, y + 21, 185, "建造 " + g.material_label(g.build_cost(b)), 16, ui.GOLD)
@@ -196,7 +196,7 @@ func draw_plans(ui, m, here):
 		if not desc and b in g.Recipes.BUILDINGS:
 			desc = "  ".join(g.Recipes.products(g.Recipes.BUILDINGS[b]))
 		ui.txt(981, y + 48, 277, desc, 16, ui.MUTE)
-		button(ui, ["plan", b], Rect2(1274, y + 12, 144, 46), price, ok, ok)
+		button(ui, ["card", b], Rect2(1274, y + 12, 144, 46), price, ok, ok)
 
 
 func click(ui, p):
@@ -215,7 +215,7 @@ func execute(ui, action):
 		"close":
 			ui.dismiss()
 			if origin_plot >= 0:
-				ui.open_build(origin_plot, 1 if m.unlocked(focus_plan) else 2)
+				ui.open_build(origin_plot, 1 if g.cards.random_count(focus_card) > 0 else 2)
 		"side":
 			buying = action[1]
 			selected = m.goods.keys()[0] if buying else Trade.MERCHANTS[m.merchant].wants[0]
@@ -233,7 +233,7 @@ func execute(ui, action):
 			if m.exchange(g, selected, quantity, buying):
 				notice = g.message
 				quantity = 1
-		"plan":
-			if m.buy_plan(g, action[1]):
+		"card":
+			if m.buy_card(g, action[1]):
 				notice = g.message
 				quantity = 1

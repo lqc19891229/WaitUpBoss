@@ -19,10 +19,13 @@ func _initialize():
 	call_deferred("run")
 
 
-# 只卖实际生产的余料，攒钱买齐工业路线所需的四种图纸。
+# 只卖实际生产的余料，攒钱购买工业路线所需的四种随机建筑卡。
 func trade_industry(g):
 	var m = g.trade
-	if not m.present(g) or m.learned.size() == 4:
+	if not m.present(g):
+		return
+	var required = ["锯木坊", "石匠坊", "木器坊", "酿酒坊"]
+	if required.all(func(b): return b in g.buildings or g.cards.random_count(b) > 0):
 		return
 	for key in ["木材", "石材"]:
 		var spare = g.stock[key] - (10 if key == "木材" else 8)
@@ -30,8 +33,8 @@ func trade_industry(g):
 		if count > 0:
 			check(m.exchange(g, key, count, false), "sell surplus " + key)
 	for b in ["锯木坊", "石匠坊", "木器坊", "酿酒坊"]:
-		if b in m.offers and g.stock["铜钱"] >= m.BLUEPRINTS[b]:
-			check(m.buy_plan(g, b), "learn " + b)
+		if b not in g.buildings and not g.cards.random_count(b) and m.available_card(b) and g.stock["铜钱"] >= m.CARD_PRICES[b]:
+			check(m.buy_card(g, b), "purchase " + b)
 
 
 func test_maps():
@@ -65,7 +68,7 @@ func test_maps():
 		for b in missing:
 			if b not in available:
 				missing[b] += 1
-		# 这条专精路线需要四张指定蓝图。全种子的基础通关另见 basic.gd。
+		# 这条专精路线需要四种随机建筑卡。全种子的基础通关另见 basic.gd。
 		var eligible = true
 		for plan in ["锯木坊", "石匠坊", "木器坊", "酿酒坊"]:
 			if plan not in g.trade.deck:
@@ -92,9 +95,9 @@ func test_maps():
 		g.production.protect_meals = false
 		for t in 100:
 			trade_industry(g)
-			if g.trade.unlocked("锯木坊") and not g.buildings[14] and g.stock["木材"] >= 4:
+			if g.cards.random_count("锯木坊") > 0 and not g.buildings[14] and g.stock["木材"] >= 4:
 				check(g.build(14, "锯木坊"), "build sawmill")
-			if g.trade.unlocked("石匠坊") and not g.buildings[15] and g.stock["木材"] >= 4:
+			if g.cards.random_count("石匠坊") > 0 and not g.buildings[15] and g.stock["木材"] >= 4:
 				check(g.build(15, "石匠坊"), "build mason")
 			var next = 13 if g.tiers[13] < 2 else farm
 			if g.tiers[next] < 2:
@@ -105,7 +108,7 @@ func test_maps():
 					g.move_unit(3, 15 if g.buildings[15] and g.stock["石材"] >= Village.Recipes.inputs("制砖")["石材"] else mine)
 				else:
 					g.move_unit(3, 14)
-			elif not g.trade.unlocked("木器坊") or not g.trade.unlocked("酿酒坊"):
+			elif (not g.cards.random_count("木器坊") and "木器坊" not in g.buildings) or (not g.cards.random_count("酿酒坊") and "酿酒坊" not in g.buildings):
 				g.move_unit(3, mine)
 			elif not brewed:
 				# 额外做一批陈年酒。全程不向库存注入材料。
@@ -137,7 +140,7 @@ func test_maps():
 				check(g.orders.claim(g), "submit industrial order")
 			if g.won():
 				break
-		check(g.trade.learned.size() == 4 and brewed and g.won(), "industrial win seed %d" % n)
+		check(["锯木坊", "石匠坊", "木器坊", "酿酒坊"].all(func(b): return b in g.buildings) and brewed and g.won(), "industrial win seed %d" % n)
 		rounds[food].append(g.turns)
 		alerts.append(g.alert.value)
 		check(g.alert.value == mini(100, g.turns / 3 * 2 + 5 + 6 + 2 + 20), "industrial alert ledger")

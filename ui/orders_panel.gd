@@ -64,7 +64,8 @@ func draw_cards(ui):
 			var value = orders.count(g, o, k) if active or o.type in ["拥有", "交付"] else 0
 			goals.append("%s %d/%d" % [k, value, o.goals[k]] + (" 月" if o.type == "连续" else ""))
 		ui.mid(x + 9, 568, 339, "  ·  ".join(goals), 19, tone, true)
-		ui.mid(x + 9, 597, 339, HINTS[o.type], 16, ui.MUTE)
+		var building_reward = orders.reward_card()
+		ui.mid(x + 9, 597, 339, "额外奖励：%s建筑卡 ×1" % building_reward if building_reward else HINTS[o.type], 16, ui.GOLD if building_reward else ui.MUTE)
 		var action = "提交任务" if ready else ("进行中" if active else ("改接" if other else "接取"))
 		if other and g.locked():
 			action = "已关闭"

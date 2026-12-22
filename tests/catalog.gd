@@ -21,7 +21,7 @@ func _initialize():
 
 
 func test_openings():
-	var absent = {}
+	var seen = {}
 	for n in 100:
 		var g = Village.new(n)
 		var farm = maxi(g.buildings.find("果园"), g.buildings.find("稻田"))
@@ -30,20 +30,20 @@ func test_openings():
 		g.move_unit(2, 13)
 		var result = g.simulate()
 		check(result.details[13].amount == 6 and result.needs.fed == 4, "starter meal %d" % n)
-		var counts = [0, 0, 0]
 		var basic = 0
+		var random = 0
 		for row in Village.OPTIONS.size():
 			for b in Village.OPTIONS[row]:
-				if b in g.trade.deck:
-					counts[row] += 1
-				elif b in g.Trade.BLUEPRINTS:
-					absent[b] = true
-					check(g.trade.source(b) == "本局不售" and not g.trade.buy_plan(g, b), "absent plan")
+				if g.Buildings.is_random(b):
+					random += 1
+					check(g.cards.random_count(b) == 0 and g.Buildings.group(b, g.cards) == 2, "random locked until card held")
 				else:
 					basic += 1
-					check(g.trade.unlocked(b), "basic " + b)
-		check(basic == 10 and counts == [0, 1, 6], "balanced selection")
-	check(absent.size() == 9, "all plans rotate between runs")
+					check(g.Buildings.group(b, g.cards) == 0, "basic " + b)
+		for b in g.trade.offers:
+			seen[b] = true
+		check(basic == 10 and random == 9 and g.trade.deck.size() == 9 and g.trade.offers.size() == 3, "two building categories")
+	check(seen.size() == 9, "all random cards can appear")
 
 
 func test_meals():
@@ -112,21 +112,21 @@ func test_guide():
 	ui.click(ui.tile(14).get_center())
 	check(ui.choices == ["简易厨房", "简易工坊"], "basic tab")
 	ui.click(guide.tab_rect(1).get_center())
-	check(ui.choices.is_empty(), "no learned plans")
+	check(ui.choices.is_empty(), "no random cards initially")
 	ui.click(guide.tab_rect(2).get_center())
 	var unavailable = ""
 	for b in ui.choices:
-		if b not in g.trade.deck:
+		if b not in g.trade.offers:
 			unavailable = b
 	check(unavailable != "", "unavailable workshop visible")
 	ui.click(ui.choice_rect(ui.choices.find(unavailable)).get_center())
-	check(ui.dialog == "catalog" and guide.selected == unavailable, "open unavailable plan")
+	check(ui.dialog == "catalog" and guide.selected == unavailable, "open unowned card guide")
 	ui.click(guide.CLOSE.get_center())
 	check(ui.dialog == "build" and ui.plot == 14 and guide.section == 2, "restore tab")
 	ui.click(guide.GUIDE.get_center())
 	check(ui.dialog == "catalog" and guide.region == 2, "guide from build")
 	ui.click(guide.CLOSE.get_center())
-	check(g.stock == before and g.turns == 0, "viewing plans is free")
+	check(g.stock == before and g.turns == 0, "viewing cards is free")
 	ui.queue_free()
 	await process_frame
 

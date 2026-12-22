@@ -5,6 +5,8 @@ const SITE_COUNT = 4
 const HELPER = SITE_COUNT * 2
 const BUILDING = HELPER + 1
 var hand = []
+# 按名称计数的单次建造卡，购买/奖励不等于永久解锁。
+var random_cards = {}
 # 固定的 8 个公开牌位，关联按牌位记录；手牌清空后仍能查看终局棋盘。
 var resource_cards = []
 var resource_deck = []
@@ -158,6 +160,34 @@ func return_source(g, slot):
 	return true
 
 
+func random_count(b):
+	return random_cards.get(b, 0)
+
+
+func random_total():
+	var total = 0
+	for count in random_cards.values():
+		total += count
+	return total
+
+
+func grant_random(b, count = 1):
+	if b not in preload("res://data/buildings.gd").RANDOM_PRICES or count <= 0:
+		return false
+	random_cards[b] = random_count(b) + count
+	return true
+
+
+func take_random(b):
+	if random_count(b) <= 0:
+		return false
+	if random_count(b) == 1:
+		random_cards.erase(b)
+	else:
+		random_cards[b] -= 1
+	return true
+
+
 func has_building():
 	return hand.size() > BUILDING
 
@@ -175,8 +205,8 @@ func craft_error(g, b):
 		return "当前无法合成。"
 	if has_building():
 		return "请先摆放建筑牌，或右键退回建材。"
-	if not g.trade.unlocked(b):
-		return "需要先向商人购买蓝图。"
+	if g.Buildings.is_random(b) and random_count(b) <= 0:
+		return "没有此随机建筑卡；完成大王任务或向商人购买。"
 	var price = g.build_cost(b)
 	if not g.can_afford(price):
 		return "需要 " + g.material_label(price)
@@ -195,8 +225,11 @@ func craft(g, b):
 	var price = g.build_cost(b)
 	if not g.pay_materials(price):
 		return false
-	hand.append({"type": "建筑", "name": b, "cost": price})
-	g.message = "已消耗 %s 合成%s。把金色建筑牌放到高亮空格，右键点牌退回建材。" % [g.material_label(price), b]
+	var random = g.Buildings.is_random(b)
+	if random:
+		take_random(b)
+	hand.append({"type": "建筑", "name": b, "cost": price, "random": random})
+	g.message = "已支付 %s，%s待放置。右键取消可退回建材%s。" % [g.material_label(price), b, "及随机卡" if random else ""]
 	return true
 
 
@@ -206,7 +239,9 @@ func refund(g):
 	var c = hand.pop_back()
 	for key in c.cost:
 		g.stock[key] += c.cost[key]
-	g.message = "已撤销%s，退回 %s。" % [c.name, g.material_label(c.cost)]
+	if c.get("random", false):
+		grant_random(c.name)
+	g.message = "已撤销%s，退回 %s%s。" % [c.name, g.material_label(c.cost), "及随机卡" if c.get("random", false) else ""]
 	return true
 
 

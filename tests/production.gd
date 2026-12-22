@@ -62,7 +62,7 @@ func test_industry():
 func test_workshop_routes():
 	var g = Fixture.village()
 	var p = g.production
-	check(g.stock["铜钱"] == Village.Trade.START_MONEY and g.build(14, "简易工坊"), "starter workshop without blueprints")
+	check(g.stock["铜钱"] == Village.Trade.START_MONEY and g.build(14, "简易工坊"), "starter workshop without random cards")
 	for key in ["简锯", "刨板", "锯板"]:
 		var rank = ["简锯", "刨板", "锯板"].find(key) + 1
 		check(g.Recipes.stars(key).length() == rank, "displayed rank " + key)

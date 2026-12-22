@@ -35,7 +35,7 @@ func play(seed_value, trading):
 			g.build(14, "简易工坊")
 		if not preload("res://tests/route.gd").step(g, farm, mine):
 			break
-		if g.won() and g.trade.learned.is_empty() and (trading or g.stock["铜钱"] == 16):
+		if g.won() and g.trade.purchased_count == 0 and g.cards.random_total() == 4 and (trading or g.stock["铜钱"] == 16):
 			return g.turns
 	return -1
 

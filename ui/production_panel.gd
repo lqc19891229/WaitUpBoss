@@ -140,7 +140,7 @@ func inventory(ui):
 		ui.mid(407, y, 87, g.stock[key], 20, CREAM)
 		ui.mid(567, y, 87, simulation.stock[key], 20, JADE)
 		if key == "铜钱":
-			button(ui, Rect2(837, y - 18, 359, 36), "山下商路  ·  交易与蓝图  ›", ["trade"])
+			button(ui, Rect2(837, y - 18, 359, 36), "山下商路  ·  交易与建筑卡  ›", ["trade"])
 			continue
 		stepper(ui, 712, y, prod.reserve[key], "reserve", key)
 		stepper(ui, 1060, y, prod.targets[key], "target", key)

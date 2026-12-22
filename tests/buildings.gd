@@ -162,7 +162,7 @@ func test_safeguards():
 
 func choose(ui, action):
 	if ui.dialog == "build":
-		ui.click(ui.catalog.tab_rect(ui.game.Buildings.group(action, ui.game.trade)).get_center())
+		ui.click(ui.catalog.tab_rect(ui.game.Buildings.group(action, ui.game.cards)).get_center())
 	var index = ui.choices.find(action)
 	check(index >= 0, ui.dialog + " offers " + action)
 	if index >= 0:

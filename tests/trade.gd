@@ -20,7 +20,7 @@ func _initialize():
 
 func snapshot(g):
 	var m = g.trade
-	return [g.stock, m.money, m.goods, m.offers, m.learned, m.arrival, m.merchant,
+	return [g.stock, m.money, m.goods, m.offers, m.sold, m.purchased_count, g.cards.random_cards, m.arrival, m.merchant,
 		g.turns, g.alert.value, g.buildings, g.slots, g.tiers, g.invested, g.production.plans].duplicate(true)
 
 
@@ -48,12 +48,12 @@ func test_visits():
 				for b in m.offers:
 					plans[b] = true
 				if t == 6:
-					check(plans.size() == 7, "first three visits show all plans")
+					check(plans.size() == 9, "first three visits show all nine cards")
 			else:
 				var before = snapshot(g)
 				check(not m.exchange(g, "木材", 1, false), "absent seller")
 				check(not m.exchange(g, m.goods.keys()[0], 1, true), "absent buyer")
-				check(not m.buy_plan(g, m.offers[0]) and before == snapshot(g), "absent plan")
+				check(not m.buy_card(g, m.offers[0]) and before == snapshot(g), "absent plan")
 				forecast = [m.merchant, m.goods, m.offers].duplicate(true)
 			check(g.end_turn(), "advance to next visit")
 	check(seen.size() == 5, "all merchants appear")
@@ -111,38 +111,32 @@ func test_economy():
 	check(g.turns == 0 and g.alert.value == 0, "trade is free of time and alert")
 
 
-func test_blueprints():
+func test_random_cards():
 	var g = Village.new(37)
 	var m = g.trade
 	for key in ["木材", "石砖", "木板"]:
 		g.stock[key] = 60
 	var before = snapshot(g)
-	for b in Trade.BLUEPRINTS:
+	for b in Trade.CARD_PRICES:
 		var i = g.row_start(g.Buildings.region(b)) + 2
-		check(not g.build(i, b) and not g.build(13, b), "locked construction and conversion " + b)
-		if b not in m.offers or Trade.BLUEPRINTS[b] > 8:
-			check(not m.buy_plan(g, b), "unavailable or unaffordable")
-	check(not m.buy_plan(g, "简易厨房") and snapshot(g) == before, "locked operations atomic")
+		check(not g.build(i, b) and not g.build(13, b), "card required for construction and conversion " + b)
+		if b not in m.offers or Trade.CARD_PRICES[b] > 8:
+			check(not m.buy_card(g, b), "unavailable or unaffordable")
+	check(not m.buy_card(g, "简易厨房") and snapshot(g) == before, "locked operations atomic")
 	var plan = m.offers[0]
 	var offerings = m.offers.duplicate()
-	check(m.buy_plan(g, plan) and m.unlocked(plan) and g.stock["铜钱"] == 0, "learn plan")
+	check(m.buy_card(g, plan) and g.cards.random_count(plan) == 1 and g.stock["铜钱"] == 0, "buy a single card")
 	check(m.money == 40 and m.offers == offerings and g.alert.value == 0 and g.turns == 0, "fixed offer slots")
 	g.stock["铜钱"] = 200
-	check(not m.buy_plan(g, plan) and g.stock["铜钱"] == 200, "no duplicates")
-	check(g.build(14, plan) and g.build(13, plan) and g.stock["木材"] == 52, "reusable but costs materials")
-	check(g.demolish(14) and m.unlocked(plan), "demolish keeps knowledge")
+	check(not m.buy_card(g, plan) and g.stock["铜钱"] == 200, "one copy per visit")
+	check(g.build(14, plan) and g.cards.random_count(plan) == 0 and g.stock["木材"] == 56, "construction consumes card and materials")
+	check(not g.build(13, plan) and g.buildings[13] == "简易厨房", "no permanent unlock")
+	check(g.demolish(14) and not g.cards.random_count(plan), "demolition does not return a consumed card")
 	g.move_unit(0, g.buildings.find("伐木场"))
-	for t in 10:
-		if m.present(g):
-			for b in m.offers:
-				if not m.unlocked(b):
-					check(m.buy_plan(g, b), "buy remaining plans")
-		check(g.end_turn(), "advance shopping")
-		if t % 3 == 0:
-			for b in m.offers:
-				check(b not in m.learned, "new offers exclude learned plans")
-	check(m.learned.size() == 7 and m.offers.is_empty(), "all plans learned")
-	check(g.build(8, "医馆" if "医馆" in m.deck else "食堂"), "advanced village building unlocked")
+	for t in 9:
+		check(g.end_turn(), "advance to repeat visit")
+	check(m.available_card(plan) and m.buy_card(g, plan) and g.cards.random_count(plan) == 1, "same building card can be bought on later visit")
+	check(g.build(13, plan) and not g.cards.random_count(plan), "conversion also consumes card")
 	for end in ["win", "defeat"]:
 		g = Village.new(37)
 		if end == "win":
@@ -155,7 +149,7 @@ func test_blueprints():
 		before = snapshot(g)
 		m = g.trade
 		check(g.locked() and not m.present(g), "market closes at " + end)
-		check(not m.exchange(g, "木材", 1, false) and not m.buy_plan(g, m.offers[0]) and snapshot(g) == before, "locked trade")
+		check(not m.exchange(g, "木材", 1, false) and not m.buy_card(g, m.offers[0]) and snapshot(g) == before, "locked trade")
 
 
 func repaint(ui):
@@ -184,9 +178,9 @@ func test_ui():
 	await repaint(ui)
 	ui.click(ui.choice_rect(ui.choices.find(plan)).get_center())
 	await repaint(ui)
-	check(ui.dialog == "trade" and ui.market.focus_plan == plan, "locked tile opens shop")
-	await press(ui, ["plan", plan])
-	check(m.unlocked(plan) and not ui.market.controls.has(["plan", plan]), "plan purchase UI")
+	check(ui.dialog == "trade" and ui.market.focus_card == plan, "locked tile opens shop")
+	await press(ui, ["card", plan])
+	check(g.cards.random_count(plan) == 1 and not ui.market.controls.has(["card", plan]), "plan purchase UI")
 	await press(ui, ["close"])
 	check(ui.dialog == "build" and ui.plot == 14, "return to same tile")
 	g.stock["木材"] = 10
@@ -220,7 +214,7 @@ func test_ui():
 	check(not m.present(g) and not ui.market.controls.has(["exchange"]), "preview only after departure")
 	await press(ui, ["close"])
 	ui.restart_game()
-	check(ui.game.trade.learned.is_empty() and ui.game.stock["铜钱"] == 8 and ui.game.trade.present(ui.game), "reset market")
+	check(ui.game.cards.random_total() == 0 and ui.game.stock["铜钱"] == 8 and ui.game.trade.present(ui.game), "reset market")
 	ui.queue_free()
 	await process_frame
 
@@ -228,7 +222,7 @@ func test_ui():
 func run():
 	test_visits()
 	test_economy()
-	test_blueprints()
+	test_random_cards()
 	await test_ui()
 	print("Trade checks: ", checks, ", failures: ", failures)
 	quit(1 if failures else 0)

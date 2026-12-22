@@ -69,11 +69,12 @@ func test_rules():
 	check(not g.end_turn() and d.hand == before, "no free redraw")
 	g.stock["木板"] = 3
 	g.stock["石砖"] = 2
-	check(not d.craft(g, "大厨房") and not d.has_building(), "blueprint locked")
-	g.trade.learned.append("大厨房")
-	check(d.craft(g, "大厨房") and not g.stock["木板"] and not g.stock["石砖"], "two materials")
-	check(d.refund(g) and not d.refund(g) and g.stock["木板"] == 3 and g.stock["石砖"] == 2, "full refund once")
-	check(build_card(g, "大厨房", 13) and d.play(g, d.HELPER, 13), "learned building")
+	check(not d.craft(g, "大厨房") and not d.has_building(), "random card required")
+	d.grant_random("大厨房")
+	check(d.craft(g, "大厨房") and not g.stock["木板"] and not g.stock["石砖"] and not d.random_count("大厨房"), "reserve one random card and pay materials")
+	check(d.refund(g) and not d.refund(g) and g.stock["木板"] == 3 and g.stock["石砖"] == 2 and d.random_count("大厨房") == 1, "full material and card refund once")
+	check(build_card(g, "大厨房", 13) and d.play(g, d.HELPER, 13), "one-use random building")
+	check(not d.random_count("大厨房") and not d.craft(g, "大厨房"), "placed card cannot build a second copy")
 	check(g.move_building(13, 14) and d.guest_plot == 14, "guest moves")
 	check(build_card(g, "简易工坊", 13) and g.move_building(13, 14) and d.guest_plot == 13, "guest swapped back")
 	g.move_unit(0, 13)
@@ -221,7 +222,7 @@ func test_depletion():
 	check(d.play(g, 0, 0) and d.links[0] == 4, "safety draw restores extraction")
 
 
-# 不使用商路与蓝图。每个阶段均走基础路线，从空棋盘开始。
+# 不使用商路与随机卡。每个阶段均走基础路线，从空棋盘开始。
 func playthrough(n):
 	var g = Village.new(n, true)
 	var d = g.cards
@@ -277,7 +278,8 @@ func test_zones():
 	g.stock["木材"] = 100
 	g.stock["木板"] = 30
 	g.stock["石砖"] = 30
-	g.trade.learned = g.Trade.BLUEPRINTS.keys()
+	for b in g.Buildings.RANDOM_PRICES:
+		d.grant_random(b, 2)
 	for i in range(d.SITE_COUNT, g.BOARD_SIZE):
 		check(g.options_at(i).size() == 19, "all building types at any position")
 		for category in g.OPTIONS:
@@ -369,6 +371,49 @@ func drag(ui, from, to):
 	mouse(ui, to, false)
 
 
+func test_random_card_ui(ui):
+	ui.game = Village.new(164, true)
+	ui.dismiss()
+	var g = ui.game
+	var d = g.cards
+	var shop = g.trade
+	var b = shop.offers[0]
+	var entry = ui.monthly.rect(d.BUILDING).get_center()
+	g.stock["木材"] = 30
+	ui.click(ui.market.ENTRY.get_center())
+	ui.queue_redraw()
+	await process_frame
+	await process_frame
+	check(ui.market.controls.has(["card", b]), "merchant offers actual card")
+	ui.click(ui.market.controls[["card", b]].get_center())
+	ui.queue_redraw()
+	await process_frame
+	await process_frame
+	check(d.random_count(b) == 1 and g.stock["铜钱"] == 0 and g.stock["木材"] == 30, "merchant grants card, leaves materials")
+	check(not ui.market.controls.has(["card", b]), "sold out until next visit")
+	ui.click(ui.market.controls[["close"]].get_center())
+	ui.click(entry)
+	check(ui.dialog == "build" and ui.catalog.section == 1 and ui.choices == [b], "building pack opens held random cards")
+	ui.click(ui.choice_rect(0).get_center())
+	check(d.has_building() and d.hand[d.BUILDING].random and not d.random_count(b) and g.stock["木材"] == 26, "reserve card and pay building material")
+	await drag(ui, entry, ui.tile(0).get_center())
+	check(d.has_building() and not g.buildings[0], "invalid placement preserves card")
+	mouse(ui, entry, true, MOUSE_BUTTON_RIGHT)
+	check(d.random_count(b) == 1 and not d.has_building() and g.stock["木材"] == 30, "cancel returns both card and material")
+	ui.click(entry)
+	ui.click(ui.choice_rect(0).get_center())
+	await drag(ui, entry, ui.tile(13).get_center())
+	check(g.buildings[13] == b and not d.random_count(b) and not d.has_building() and g.stock["木材"] == 26, "place once, no double payment")
+	check(g.demolish(13) and not d.random_count(b) and not d.craft(g, b), "demolish cannot recover one-use card")
+	# 同名卡可重复持有，并在直接改建与待建流程中各消耗一张。
+	d.grant_random(b, 2)
+	check(build_card(g, b, 14) and d.random_count(b) == 1, "first copy")
+	check(build_card(g, b, 15) and d.random_total() == 0, "second copy")
+	check(not d.craft(g, b), "no third copy")
+	ui.restart_game()
+	check(ui.game.cards.random_total() == 0, "restart clears card pack")
+
+
 func run():
 	test_opening()
 	test_rules()
@@ -454,6 +499,7 @@ func run():
 	ui.click(guest)
 	mouse(ui, site, true, MOUSE_BUTTON_RIGHT)
 	check(ui.monthly.selected == -1 and ui.game.cards.sources.count(-1) == 4 and not ui.game.cards.has_building(), "reset and cancel")
+	await test_random_card_ui(ui)
 	ui.queue_free()
 	await process_frame
 	print("Card board: ", checks, " checks, ", failures, " failures")

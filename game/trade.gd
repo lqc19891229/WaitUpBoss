@@ -4,7 +4,7 @@ const Seasons = preload("res://data/seasons.gd")
 const START_MONEY = 8
 const PURSE = 32
 const Buildings = preload("res://data/buildings.gd")
-const BLUEPRINTS = Buildings.BLUEPRINTS
+const CARD_PRICES = Buildings.RANDOM_PRICES
 # 妖村的普通卖价。偏好品每份加一，商人的零售价始终高于最高收购价。
 const VALUE = {
 	"木材": 1, "石材": 1, "野果": 1, "粮食": 1, "黏土": 1,
@@ -36,7 +36,8 @@ const MERCHANTS = {
 
 var route = []
 var deck = []
-var learned = []
+var sold = []
+var purchased_count = 0
 # 离场后保存下次来访的货单。打开、关闭和试算均不重抽。
 var arrival = 0
 var merchant = ""
@@ -50,16 +51,10 @@ func _init(map_seed):
 	rng.seed = hash(["market", map_seed])
 	route = MERCHANTS.keys()
 	shuffle_with(route, rng)
-	# 村落、工坊各留一种蓝图到其他局，保留首访建材保障。
+	# 打乱本局的随机建筑池。首访至少一张可负担的加工建筑卡。
 	var starter = ["锯木坊", "石匠坊"][rng.randi_range(0, 1)]
-	for row in range(1, Buildings.OPTIONS.size()):
-		var pool = []
-		for b in Buildings.OPTIONS[row]:
-			if b in BLUEPRINTS and b != starter:
-				pool.append(b)
-		shuffle_with(pool, rng)
-		pool.pop_back()
-		deck.append_array(pool)
+	deck = CARD_PRICES.keys()
+	deck.erase(starter)
 	shuffle_with(deck, rng)
 	deck.push_front(starter)
 	prepare(0)
@@ -83,14 +78,11 @@ func prepare(turn):
 	goods = MERCHANTS[merchant].goods.duplicate()
 	money = PURSE
 	offers.clear()
-	# 每季前移三张。跳过已购图纸，前三次来访覆盖本局七种。
+	sold.clear()
+	# 每次来访展示三张，每张本次仅售一份；以后来访可再次出售同名卡。
 	var start = (turn / Seasons.MONTHS) * 3
-	for i in deck.size():
-		var b = deck[(start + i) % deck.size()]
-		if b not in learned:
-			offers.append(b)
-			if offers.size() == 3:
-				break
+	for i in 3:
+		offers.append(deck[(start + i) % deck.size()])
 
 
 func after_month(turns):
@@ -102,18 +94,16 @@ func present(game):
 	return game.trade == self and game.turns == arrival and not game.locked()
 
 
-func unlocked(b):
-	return b not in BLUEPRINTS or b in learned
+func available_card(b):
+	return b in offers and b not in sold
 
 
 func source(b):
-	if b not in BLUEPRINTS:
-		return "开局可建"
-	if b in learned:
-		return "已获蓝图"
-	if b not in deck:
-		return "本局不售"
-	return "商路有售" if b in offers else "等待轮换"
+	if not Buildings.is_random(b):
+		return "基础建筑"
+	if b in sold:
+		return "本次售罄"
+	return "商路有售" if b in offers else "任务 / 商人"
 
 
 func price(key, buying):
@@ -152,14 +142,16 @@ func exchange(game, key, amount, buying):
 	return true
 
 
-func buy_plan(game, b):
-	if not present(game) or b not in offers or unlocked(b):
+func buy_card(game, b):
+	if not present(game) or not available_card(b):
 		return false
-	var cost = BLUEPRINTS[b]
+	var cost = CARD_PRICES[b]
 	if game.stock["铜钱"] < cost:
 		return false
 	game.stock["铜钱"] -= cost
 	money += cost
-	learned.append(b)
-	game.message = "花费 %d 铜钱购得「%s」蓝图，本局可重复建造。" % [cost, b]
+	sold.append(b)
+	purchased_count += 1
+	game.cards.grant_random(b)
+	game.message = "花费 %d 铜钱获得「%s」建筑卡 ×1；建造另付建材。" % [cost, b]
 	return true

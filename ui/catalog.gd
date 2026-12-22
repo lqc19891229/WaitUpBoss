@@ -6,7 +6,7 @@ const ENTRY = Rect2(151, 65, 111, 32)
 const CRAFT = Rect2(901, 748, 312, 49)
 const GUIDE = Rect2(1206, 155, 236, 53)
 const CLOSE = Rect2(1230, 748, 210, 49)
-const GROUPS = ["基础建筑", "已获蓝图", "未获蓝图"]
+const GROUPS = ["基础建筑", "持有随机卡", "未持有随机卡"]
 const JADE = "93e0be"
 const DARK = "102e31"
 var section = 0
@@ -37,7 +37,7 @@ func tab(ui, index):
 	section = index
 	ui.choices = []
 	for b in ui.game.options_at(ui.plot):
-		if Buildings.group(b, ui.game.trade) == section:
+		if Buildings.group(b, ui.game.cards) == section:
 			ui.choices.append(b)
 	ui.queue_redraw()
 
@@ -54,8 +54,11 @@ func open(ui, plot = -1, building = ""):
 func click(ui, p):
 	var guide = ui.dialog == "catalog"
 	if guide and ui.game.card_mode and CRAFT.has_point(p):
-		if not ui.game.trade.unlocked(selected) and selected in ui.game.trade.deck:
-			ui.market.open(ui, origin, selected)
+		if Buildings.is_random(selected) and ui.game.cards.random_count(selected) <= 0:
+			if ui.game.trade.available_card(selected):
+				ui.market.open(ui, origin, selected)
+			else:
+				ui.game.message = "完成大王任务或等待商人出售该随机建筑卡。"
 		else:
 			ui.craft(selected)
 		return
@@ -106,14 +109,14 @@ func draw_build(ui):
 	ui.mid(785, 111, 650, "现有    %d 木材    %d 木板    %d 石砖    %d 铜钱" % [g.stock["木材"], g.stock["木板"], g.stock["石砖"], g.stock["铜钱"]], 20)
 	var counts = [0, 0, 0]
 	for b in g.options_at(ui.plot):
-		counts[Buildings.group(b, g.trade)] += 1
+		counts[Buildings.group(b, g.cards)] += 1
 	for j in GROUPS.size():
 		button(ui, tab_rect(j), "%s   ·   %d" % [GROUPS[j], counts[j]], j == section)
 	button(ui, GUIDE, "建筑图鉴    ›")
 	if not ui.choices:
 		var empty = "此处没有对应的建筑"
 		if counts[2] and section == 1:
-			empty = "还未获得可用蓝图，可在「未获蓝图」查看商路。"
+			empty = "没有可用的随机建筑卡。完成大王任务或向商人购买。"
 		ui.mid(170, 410, 1260, empty, 23, ui.MUTE)
 	for j in ui.choices.size():
 		var b = ui.choices[j]
@@ -126,7 +129,10 @@ func draw_build(ui):
 		ui.box(r, "34584f" if hover else DARK, 12, ui.GOLD if hover else "55786d")
 		var row = Buildings.region(b)
 		ui.hut(x + 43, y + 49, row, b)
-		ui.txt(x + 87, y + 32, 150, b, 22, ui.PAPER, HORIZONTAL_ALIGNMENT_LEFT, true)
+		var name = b
+		if section == 1:
+			name += " ×%d" % g.cards.random_count(b)
+		ui.txt(x + 87, y + 32, 150, name, 22, ui.PAPER, HORIZONTAL_ALIGNMENT_LEFT, true)
 		ui.txt(x + 87, y + 65, 150, g.material_label(cost), 17, ui.GOLD if available else "ffac89")
 		ui.line(x + 12, y + 93, x + 234, y + 93, "385957")
 		var summary = ""
@@ -148,24 +154,22 @@ func draw_build(ui):
 				labels.append(product + "★".repeat(routes[product]))
 			summary = "  ".join(labels)
 		ui.mid(x + 7, y + 119, 232, summary, 17, ui.MUTE)
-		var action = "点击改建" if current else ("合成建筑牌" if g.card_mode else "点击建造")
+		var action = "点击改建" if current else ("支付建材 · 准备卡" if section == 1 else ("合成建筑牌" if g.card_mode else "点击建造"))
 		if section == 2:
-			action = "%s  ·  %d 文  ›" % [g.trade.source(b), Buildings.BLUEPRINTS[b]]
-			if b not in g.trade.deck:
-				action = "本局不售  ·  查看图鉴  ›"
+			action = "购卡 %d 文  ›" % Buildings.RANDOM_PRICES[b] if g.trade.available_card(b) else "任务奖励 / 商人  ›"
 		elif b == current:
 			action = "当前建筑"
 		elif not available:
 			action = "建材不足"
 		ui.mid(x + 7, y + 161, 232, action, 19, ui.GOLD if section == 2 else JADE, true)
 	ui.line(161, 658, 1440, 658, "486961")
-	var hint = "购图后本局可以重复建造，每次建造另付建材。"
+	var hint = "基础建筑可反复合成；随机建筑消耗一张卡和对应建材。"
 	if not g.card_mode and g.category(ui.plot) == 0:
 		hint = g.site_effect(ui.plot)
 	elif section == 2:
-		hint = "点击可购买的蓝图查看商路。商人每季首月到访，图鉴可查所有配方。"
+		hint = "随机建筑卡来自任务奖励和商人。点击本次有售的卡进入商路。"
 	if g.card_mode and not current and section != 2:
-		hint = "点击配方扣除库存，获得一张建筑牌。将牌放在建筑区任意空格，再指派小妖开工。放置不再扣费。"
+		hint = "支付建材，将待建牌放入建筑区。随机卡每张限建一次，取消准备可退回卡及建材。"
 	ui.txt(163, 694, 1260, hint, 19, ui.MUTE)
 	var impact = "保留住户，重置为一级和默认配方，原建筑不返还材料。" if current else ""
 	if not g.alert.besieged():
@@ -179,7 +183,7 @@ func draw_guide(ui):
 	var g = ui.game
 	var b = selected
 	ui.txt(161, 111, 495, "建筑图鉴", 30, ui.GOLD, HORIZONTAL_ALIGNMENT_LEFT, true)
-	ui.mid(713, 111, 715, "本局商路收录 %d / %d 张蓝图    已获得 %d 张" % [g.trade.deck.size(), Buildings.BLUEPRINTS.size(), g.trade.learned.size()], 20)
+	ui.mid(713, 111, 715, "基础建筑 10 种   ·   随机建筑 9 种   ·   卡包 %d 张" % g.cards.random_total(), 20)
 	for j in Buildings.ROWS.size():
 		button(ui, tab_rect(j), "%s   ·   %d" % [Buildings.ROWS[j][0], Buildings.OPTIONS[j].size()], region == j)
 	for j in Buildings.OPTIONS[region].size():
@@ -188,14 +192,16 @@ func draw_guide(ui):
 		var active = name == b
 		ui.box(r, "365e53" if active or r.has_point(ui.pointer) else DARK, 8, ui.GOLD if active else "375954")
 		ui.txt(179, r.get_center().y, 154, name, 20, ui.PAPER)
-		ui.mid(339, r.get_center().y, 120, g.trade.source(name), 16, JADE if g.trade.unlocked(name) else ui.MUTE)
+		var owned = g.cards.random_count(name)
+		var kind = ("持有 ×%d" % owned if owned else "随机建筑") if Buildings.is_random(name) else "基础建筑"
+		ui.mid(339, r.get_center().y, 120, kind, 16, JADE if owned or not Buildings.is_random(name) else ui.MUTE)
 	ui.box(Rect2(494, 221, 946, 498), DARK, 12)
 	ui.hut(552, 272, region, b)
 	ui.txt(610, 251, 200, b, 24, ui.GOLD, HORIZONTAL_ALIGNMENT_LEFT, true)
 	ui.txt(823, 251, 560, "建造   " + g.material_label(g.build_cost(b)), 19)
 	var source = "基础建筑   ·   开局可建"
-	if b in Buildings.BLUEPRINTS:
-		source = "商人蓝图   ·   %d 文   ·   %s" % [Buildings.BLUEPRINTS[b], g.trade.source(b)]
+	if Buildings.is_random(b):
+		source = "随机建筑·持有 %d 张  /  任务奖励或商人 %d 文·每卡限建一次" % [g.cards.random_count(b), Buildings.RANDOM_PRICES[b]]
 	if b in Buildings.TIPS:
 		source += "    /    " + Buildings.TIPS[b]
 	ui.txt(610, 291, 785, source, 19, JADE)
@@ -224,9 +230,10 @@ func draw_guide(ui):
 		ui.txt(517, 682, 895, "默认关闭的副业   ·   " + "、".join(Buildings.OPTIONAL[b]) + "。可在「生产配方」中开启。", 17, ui.MUTE)
 	if g.card_mode:
 		var reason = g.cards.craft_error(g, b)
-		if not g.trade.unlocked(b):
-			reason = "前往商路购图  ›" if b in g.trade.deck else "本局不售"
-		button(ui, CRAFT, reason if reason else "消耗库存合成建筑牌", not reason)
-		ui.txt(161, 772, 722, "先选建筑，再消耗库存合成。建筑牌可跨月保留，放置时不再扣费。", 18, ui.MUTE)
+		if Buildings.is_random(b) and g.cards.random_count(b) <= 0:
+			reason = "前往商路购卡  ›" if g.trade.available_card(b) else "未持有 · 任务或商人获取"
+		var action = "支付建材 · 准备随机卡" if Buildings.is_random(b) else "消耗库存合成建筑牌"
+		button(ui, CRAFT, reason if reason else action, not reason)
+		ui.txt(161, 772, 722, "建筑牌可跨月保留。随机建筑每张卡限建一座，取消准备全额返还。", 18, ui.MUTE)
 	else:
 		ui.txt(161, 772, 1020, "图鉴列出基础数值。地块、季节、天气、小妖专长和物资短缺会影响实际产量。", 18, ui.MUTE)
