@@ -172,9 +172,7 @@ func draw_demolition(ui):
 	ui.mid(460, 315, 680, "拆除 %d 级%s？" % [g.tiers[i] + 1, g.buildings[i]], 29, ui.GOLD, true)
 	ui.mid(460, 368, 680, refund + "  ·  实际投入的 50%，逐项向下取整", 19, ui.PAPER)
 	var detail = "清空本格及其设置。" if not g.site_name(i) else "保留%s，清除建筑及设置。" % g.site_name(i)
-	if g.cards.guest_plot == i:
-		detail += "帮工牌和出牌次数将退回。"
-	elif g.slots[i] >= 0:
+	if g.slots[i] >= 0:
 		detail += "%s 将回到手牌。" % g.YAO[g.kinds[g.slots[i]]]
 	ui.mid(460, 424, 680, preview.error if preview.error else detail, 20, WARN if preview.error else ui.MUTE)
 	ui.box(ui.CANCEL, "426860" if ui.CANCEL.has_point(ui.pointer) else "27484a")

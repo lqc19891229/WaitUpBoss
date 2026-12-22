@@ -1,9 +1,9 @@
 extends RefCounted
 
 # 开局翻开 8 张资源；耗尽后从有限牌堆补抽，同名牌也有独立储量。
-const SITE_COUNT = 4
-const HELPER = SITE_COUNT * 2
-const BUILDING = HELPER + 1
+const SITE_COUNT = 8
+const RESOURCE_COUNT = 8
+const BUILDING = RESOURCE_COUNT
 var hand = []
 # 按名称计数的单次建造卡，购买/奖励不等于永久解锁。
 var random_cards = {}
@@ -12,14 +12,12 @@ var resource_cards = []
 var resource_deck = []
 var discard_pile = []
 var next_id = 0
-var sources = [-1, -1, -1, -1]
+var sources = [-1, -1, -1, -1, -1, -1, -1, -1]
 # 每个资源格至多供一座采集建筑使用，记录其位置，与建筑格编号无关。
-var links = [-1, -1, -1, -1]
-var guest_plot = -1
+var links = [-1, -1, -1, -1, -1, -1, -1, -1]
 
 
 func deal(g):
-	guest_plot = -1
 	if g.locked():
 		hand.clear()
 		return
@@ -31,14 +29,9 @@ func deal(g):
 		for land in g.terrain:
 			resource_cards.append(new_resource(g, land))
 		hand.assign(resource_cards)
-		hand.append({})
 		var food = "肥沃土地" if g.kinds[1] == 1 else "野果丛"
 		for land in g.Terrain.reserve_deck(g.map_seed, food, g.card_mode):
 			resource_deck.append(new_resource(g, land))
-	var rng = RandomNumberGenerator.new()
-	rng.seed = hash(["monthly_helper", g.map_seed, g.turns])
-	var kind = rng.randi_range(0, g.YAO.size() - 1)
-	hand[HELPER] = {"type": "小妖", "name": g.YAO[kind], "kind": kind}
 
 
 func new_resource(g, land):
@@ -249,11 +242,11 @@ func error(g, index, target = -1):
 	if g.locked() or index < 0 or index >= hand.size():
 		return "当前无法出牌。"
 	var c = hand[index]
-	if index < HELPER:
+	if index < RESOURCE_COUNT:
 		if c.type != "资源" or c.remaining <= 0:
 			return "此牌位已空。"
 		if not g.card_mode or target < 0 or target >= SITE_COUNT:
-			return "请选择左侧资源区的空格。"
+			return "请选择上方资源区的空格。"
 		if index in sources:
 			return "这张资源牌已放置。"
 		if sources[target] >= 0:
@@ -261,10 +254,6 @@ func error(g, index, target = -1):
 	elif index == BUILDING:
 		if not can_place(g, c.name, target):
 			return "请检查可用资源点，把%s放入建筑区空格。" % c.name
-	elif guest_plot >= 0:
-		return "右键召回本月帮工后可重新指派。"
-	elif target < 0 or target >= g.BOARD_SIZE or not g.production.plans[target] or g.slots[target] >= 0:
-		return "请指派到生产建筑的空闲岗位。"
 	return ""
 
 
@@ -276,7 +265,7 @@ func play(g, index, target = -1):
 	var c = hand[index]
 	if index == BUILDING:
 		return g.place_crafted(target)
-	if index < HELPER:
+	if index < RESOURCE_COUNT:
 		sources[target] = index
 		var options = "、".join(g.site(target).options)
 		g.message = "%s 已放入资源格 %d。点建筑区任意空格，可建%s。" % [c.name, target + 1, options]
@@ -287,11 +276,4 @@ func play(g, index, target = -1):
 				g.active.clear()
 				g.message = "%s 已接入%s，储量 %d。" % [c.name, g.buildings[plot], c.remaining]
 				break
-	else:
-		guest_plot = target
-		g.message = "%s 本月在%s帮工，右键可召回。" % [c.name, g.buildings[target]]
 	return true
-
-
-func recall():
-	guest_plot = -1

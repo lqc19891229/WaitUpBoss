@@ -2,10 +2,13 @@ extends "res://ui/art.gd"
 
 const CALENDAR = Rect2(32, 112, 1536, 40)
 const BOARD_TOP = 193
-const BUILDING_LEFT = 270
+const GRID_COLS = 8
+const GRID_LEFT = 32
+const GRID_STEP = 146
+const BUILDING_TOP = 363
 const HAND = Rect2(32, 748, 1536, 138)
 const Profile = preload("res://game/king_profile.gd")
-const END_TURN = Rect2(1232, 591, 310, 70)
+const END_TURN = Rect2(1232, 610, 310, 65)
 const STOCK_BAR = Rect2(280, 3, 1095, 100)
 const DRILL = Rect2(1380, 65, 91, 32)
 const RESET = Rect2(1479, 65, 91, 32)
@@ -17,8 +20,8 @@ const PAGE_LEFT = Rect2(1300, 692, 64, 48)
 const PAGE_RIGHT = Rect2(1465, 692, 64, 48)
 const PAGE_SIZE = 8
 const INVENTORY = Rect2(36, 65, 108, 32)
-const FOOD_ENTRY = Rect2(1004, 154, 188, 35)
-const MORALE_ENTRY = Rect2(1004, 633, 188, 42)
+const FOOD_ENTRY = Rect2(1000, 327, 190, 31)
+const MORALE_ENTRY = Rect2(1232, 563, 310, 39)
 var monthly = preload("res://ui/monthly_hand.gd").new()
 var catalog = preload("res://ui/catalog.gd").new()
 var market = preload("res://ui/trade_panel.gd").new()
@@ -29,6 +32,7 @@ var panel = preload("res://ui/production_panel.gd").new()
 var moving = -1
 var pending = Callable()
 var warning = ""
+var spend_return = ""
 
 var orders_panel = preload("res://ui/orders_panel.gd").new()
 var profile = Profile.new(Profile.SAVE_PATH)
@@ -45,7 +49,6 @@ var choices = []
 var fruit_first = false
 var with_wine = false
 var flash = 0.0
-var deal_time = 0.45
 
 
 func _ready():
@@ -56,25 +59,22 @@ func _ready():
 func _process(delta):
 	if dialog == "battle" and arena.update(delta):
 		queue_redraw()
-	if deal_time > 0.0:
-		deal_time = maxf(0, deal_time - delta)
-		queue_redraw()
 	if flash > 0.0:
 		flash = maxf(0, flash - delta)
 		queue_redraw()
 
 
 func row_summary(row):
-	return Rect2(1004, 510, 188, 118) if row == 1 else Rect2()
+	return Rect2(1210, 488, 354, 67) if row == 1 else Rect2()
 
 
 func tile(i):
 	if not game.card_mode:
 		return Rect2(32 + i % 9 * 130, BOARD_TOP + i / 9 * 157, 122, 148)
 	if i < game.cards.SITE_COUNT:
-		return Rect2(32, BOARD_TOP + i * 123, 222, 113)
+		return Rect2(GRID_LEFT + i * GRID_STEP, BOARD_TOP, 138, 128)
 	var position_id = i - game.cards.SITE_COUNT
-	return Rect2(BUILDING_LEFT + position_id % 7 * 133, BOARD_TOP + position_id / 7 * 157, 124, 148)
+	return Rect2(GRID_LEFT + position_id % GRID_COLS * GRID_STEP, BUILDING_TOP + position_id / GRID_COLS * 157, 138, 148)
 
 
 func job_rect(i):
@@ -118,19 +118,23 @@ func start_move(i):
 
 
 func spend(cost, operation):
+	var previous = dialog if dialog == "orders" else ""
 	warning = game.production.protected_spend(game.stock, cost)
 	if warning:
 		pending = operation
+		spend_return = previous
 		dialog = "spend"
 		return
 	operation.call()
-	dismiss()
+	show_panel(previous)
+
 
 
 func dismiss():
 	moving = -1
 	pending = Callable()
 	warning = ""
+	spend_return = ""
 	dialog = ""
 	choices = []
 	plot = -1
@@ -169,10 +173,6 @@ func _input(event):
 					for slot in game.cards.SITE_COUNT:
 						if tile(slot).has_point(pointer):
 							game.cards.return_source(game, slot)
-				var guest = game.cards.guest_plot
-				if guest >= 0 and tile(guest).has_point(pointer):
-					game.cards.recall()
-					game.message = "帮工已召回，可重新指派。"
 				for i in game.BOARD_SIZE:
 					if game.slots[i] >= 0 and tile(i).has_point(pointer):
 						game.move_unit(game.slots[i], -1)
@@ -325,7 +325,6 @@ func finish_recruit(i, kind, priority, wine):
 func restart_game():
 	arena.battle = null
 	game = Village.new(null, true, profile)
-	deal_time = 0.45
 	flash = 0
 	page = 0
 	dismiss()
@@ -333,8 +332,6 @@ func restart_game():
 
 func finish_month():
 	flash = 0.65 if game.end_turn() else 0.0
-	if flash and not game.locked():
-		deal_time = 0.45
 	clear_selection()
 	if game.lost():
 		show_panel("defeat")
@@ -353,12 +350,15 @@ func click(p):
 		if orders_panel.CLOSE.has_point(p):
 			dismiss()
 		return
+	if dialog == "orders":
+		orders_panel.click(self, p)
+		return
 	if dialog == "switch_order":
 		if CONFIRM.has_point(p):
 			game.orders.accept(game, plot)
-			dismiss()
+			show_panel("orders")
 		elif CANCEL.has_point(p):
-			dismiss()
+			show_panel("orders")
 		return
 	if dialog in ["build", "catalog"]:
 		catalog.click(self, p)
@@ -384,11 +384,12 @@ func click(p):
 				finish_month()
 		return
 	if dialog == "spend":
+		var previous = spend_return
 		if CONFIRM.has_point(p):
 			pending.call()
-			dismiss()
+			show_panel(previous)
 		elif CANCEL.has_point(p):
-			dismiss()
+			show_panel(previous)
 		return
 	if dialog in ["production", "inventory", "upkeep", "calendar", "morale", "ingredients"]:
 		panel.click(self, p)
@@ -646,6 +647,8 @@ func _draw():
 		management.draw_demolition(self)
 	elif dialog == "growth":
 		orders_panel.draw_growth(self)
+	elif dialog == "orders":
+		orders_panel.draw_cards(self)
 	elif dialog in ["spend", "switch_order"]:
 		draw_rect(Rect2(0, 0, 1600, 900), Color("091c22cc"))
 		box(Rect2(468, 325, 664, 250), "214244", 20, GOLD)
@@ -682,33 +685,30 @@ func draw_source(i, preview):
 	if picking:
 		tone = GOLD if valid else "486460"
 	box(r, "30594a" if valid or focus else ("204139" if land else "162f30"), 12, PAPER if focus else tone, 3 if valid or focus else 1)
-	box(Rect2(x + 12, y + 12, 44, 24), tone, 6)
-	mid(x + 12, y + 24, 44, "资 %d" % (i + 1), 15, INK, true)
-	txt(x + 68, y + 24, 145, land if land else "空闲资源格", 19, PAPER if land else MUTE, HORIZONTAL_ALIGNMENT_LEFT, true)
+	box(Rect2(x + 7, y + 7, 34, 21), tone, 5)
+	mid(x + 7, y + 17, 34, "资%d" % (i + 1), 13, INK, true)
 	if land:
-		landscape_icon(x + 42, y + 74, land)
-		var card = game.cards.source_card(i)
-		var will_deplete = preview.resource_usage.get(i, 0) >= card.remaining
-		var amount = "储量 %d/%d" % [card.remaining, card.capacity]
-		if will_deplete:
-			amount += " · 将耗尽"
-		var ink = "ffb697" if will_deplete else tone
-		mid(x + 76, y + 51, 138, amount, 15, ink)
-		box(Rect2(x + 79, y + 64, 132, 5), INK, 2)
-		box(Rect2(x + 79, y + 64, 132.0 * card.remaining / card.capacity, 5), ink, 2)
+		draw_set_transform(Vector2(x + 69, y + 38), 0, Vector2(0.78, 0.78))
+		landscape_icon(0, 0, land)
+		draw_set_transform(Vector2.ZERO)
+		mid(x + 3, y + 65, 132, land, 18, PAPER, true)
+		var c = game.cards.source_card(i)
+		var depleted = preview.resource_usage.get(i, 0) >= c.remaining
+		var ink = "ffb697" if depleted else tone
+		mid(x + 3, y + 83, 132, "%d/%d%s" % [c.remaining, c.capacity, " · 将耗尽" if depleted else ""], 14, ink)
+		box(Rect2(x + 9, y + 94, 120, 4), INK, 2)
+		box(Rect2(x + 9, y + 94, 120.0 * c.remaining / c.capacity, 4), ink, 2)
 	else:
-		dot(x + 42, y + 74, 23, INK)
-		mid(x + 18, y + 74, 48, "＋", 26, GREEN)
-		mid(x + 76, y + 56, 138, "从下方选牌", 16, MUTE)
-	var status = "放入资源牌"
-	if land:
-		status = " / ".join(game.site(i).options)
+		dot(x + 69, y + 53, 23, INK)
+		mid(x + 45, y + 53, 48, "＋", 26, GREEN)
+		mid(x + 3, y + 84, 132, "空闲资源格", 15, MUTE)
+	var status = "放入资源牌" if not land else " / ".join(game.site(i).options)
 	if linked >= 0:
-		status = "→ %02d  %s" % [linked - game.cards.SITE_COUNT + 1, game.buildings[linked]]
+		status = "→ %02d %s" % [linked - game.cards.SITE_COUNT + 1, game.buildings[linked]]
 	if valid:
 		status = "改用此处"
-	box(Rect2(x + 76, y + 74, 138, 29), GOLD if valid else INK, 7)
-	mid(x + 79, y + 88, 132, status, 15, INK if valid else PAPER)
+	box(Rect2(x + 5, y + 102, 128, 21), GOLD if valid else INK, 5)
+	mid(x + 7, y + 112, 124, status, 13, INK if valid else PAPER)
 
 
 func draw_grid(preview):
@@ -716,13 +716,10 @@ func draw_grid(preview):
 	var start = game.cards.SITE_COUNT if game.card_mode else 0
 	if game.card_mode:
 		var used = start - game.cards.sources.count(-1)
-		txt(34, 173, 124, "资源区", 22, GREEN, HORIZONTAL_ALIGNMENT_LEFT, true)
-		mid(168, 173, 86, "%d / %d" % [used, start], 17, GREEN)
-		txt(BUILDING_LEFT, 173, 190, "建筑区   %d / %d" % [game.BOARD_SIZE - game.buildings.count(""), game.BUILDING_COUNT], 22, GOLD, HORIZONTAL_ALIGNMENT_LEFT, true)
-		var hint = "采集、民生、加工建筑共用空格   ·   先采集，再按格号加工"
-		if dialog == "source":
-			hint = "更换资源   ·   点击左侧高亮的资源点，右键取消"
-		txt(475, 173, 514, hint, 16, MUTE, HORIZONTAL_ALIGNMENT_RIGHT)
+		txt(34, 173, 220, "资源区   %d / %d" % [used, start], 22, GREEN, HORIZONTAL_ALIGNMENT_LEFT, true)
+		txt(270, 173, 920, "更换资源 · 点击高亮资源点" if dialog == "source" else "选择下方资源牌，放入空闲格；每处资源供一座采集建筑使用", 17, MUTE, HORIZONTAL_ALIGNMENT_RIGHT)
+		txt(34, 343, 260, "建筑区   %d / %d" % [game.BOARD_SIZE - game.buildings.count(""), game.BUILDING_COUNT], 22, GOLD, HORIZONTAL_ALIGNMENT_LEFT, true)
+		txt(300, 343, 682, "采集、民生、加工共用空格  ·  先采集，再按格号加工", 16, MUTE, HORIZONTAL_ALIGNMENT_RIGHT)
 		box(FOOD_ENTRY, "345c54" if hovered(FOOD_ENTRY) else "213e3e", 7, "54776a")
 		mid(FOOD_ENTRY.position.x, FOOD_ENTRY.get_center().y, FOOD_ENTRY.size.x, "食品库存  ›", 17, GOLD, true)
 		for slot in start:
@@ -740,13 +737,13 @@ func draw_grid(preview):
 			var edge = GOLD if ready or paid or hover else "54706a"
 			box(r, "294946" if hover else "162f32", 12, edge, 2 if ready or paid else 1)
 			txt(x + 12, y + 19, 98, "%02d" % number, 16, edge, HORIZONTAL_ALIGNMENT_LEFT, true)
-			dot(x + 62, y + 61, 22, INK)
-			line(x + 51, y + 61, x + 73, y + 61, edge, 3)
-			line(x + 62, y + 50, x + 62, y + 72, edge, 3)
+			dot(x + r.size.x / 2, y + 61, 22, INK)
+			line(x + r.size.x / 2 - 11, y + 61, x + r.size.x / 2 + 11, y + 61, edge, 3)
+			line(x + r.size.x / 2, y + 50, x + r.size.x / 2, y + 72, edge, 3)
 			var label = "移到这里" if ready else "合成建筑"
 			if paid:
 				label = "放置" + game.cards.hand[game.cards.BUILDING].name
-			mid(x + 5, y + 107, 114, label, 17, GOLD if paid or ready else MUTE)
+			mid(x + 5, y + 107, r.size.x - 10, label, 17, GOLD if paid or ready else MUTE)
 			continue
 		var row = game.category(i)
 		var tone = TONES[row]
@@ -760,18 +757,18 @@ func draw_grid(preview):
 		box(job, "395951" if highlight else INK, 7, GOLD if highlight else "476960")
 		if game.worker_kind(i) >= 0:
 			portrait(x + 21, y + 20, game.worker_kind(i), 12)
-			mid(x + 36, y + 20, 80, game.worker_label(i), 15, GOLD if game.worker_bonus(i) else PAPER)
+			mid(x + 36, y + 20, r.size.x - 44, game.worker_label(i), 15, GOLD if game.worker_bonus(i) else PAPER)
 		else:
-			mid(x + 6, y + 20, 112, "＋ 指派小妖" if row != 1 else "＋ 可派助手", 16, GOLD if highlight else MUTE)
-		hut(x + 62, y + 66, row, b)
+			mid(x + 6, y + 20, r.size.x - 12, "＋ 指派小妖" if row != 1 else "＋ 可派助手", 16, GOLD if highlight else MUTE)
+		hut(x + r.size.x / 2, y + 66, row, b)
 		mid(x + 3, y + 49, 27, "%02d" % number, 14, MUTE)
 		if slot >= 0:
-			box(Rect2(x + 89, y + 40, 31, 21), GREEN, 5)
-			mid(x + 89, y + 50, 31, "资%d" % (slot + 1), 13, INK, true)
+			box(Rect2(x + r.size.x - 35, y + 40, 31, 21), GREEN, 5)
+			mid(x + r.size.x - 35, y + 50, 31, "资%d" % (slot + 1), 13, INK, true)
 		elif game.card_mode and row == 0:
-			box(Rect2(x + 76, y + 40, 44, 21), "9b5742", 5)
-			mid(x + 76, y + 50, 44, "缺资源", 12, PAPER, true)
-		mid(x + 4, y + 102, 116, "%s · %d级" % [b, game.tiers[i] + 1], 16, PAPER, true)
+			box(Rect2(x + r.size.x - 48, y + 40, 44, 21), "9b5742", 5)
+			mid(x + r.size.x - 48, y + 50, 44, "缺资源", 12, PAPER, true)
+		mid(x + 4, y + 102, r.size.x - 8, "%s · %d级" % [b, game.tiers[i] + 1], 16, PAPER, true)
 		var result = game.describe(b, game.tiers[i], game.worker_bonus(i))
 		if i in preview.details:
 			var step = preview.details[i]
@@ -780,16 +777,16 @@ func draw_grid(preview):
 				result = "%s +%d" % [Village.Recipes.BOOK[step.key].product, step.amount]
 				if step.extra:
 					result += "  " + step.extra + "+1"
-		box(Rect2(x + 5, y + 116, 114, 26), INK, 7)
-		mid(x + 6, y + 129, 112, result + "  ›", 15, tone)
+		box(Rect2(x + 5, y + 116, r.size.x - 10, 26), INK, 7)
+		mid(x + 6, y + 129, r.size.x - 12, result + "  ›", 15, tone)
 	var n = preview.needs
 	var pos = row_summary(1).position
 	box(row_summary(1), "304c48" if hovered(row_summary(1)) else "19383c", 12, "71897a")
-	mid(pos.x, pos.y + 18, 188, "口粮与篝火  ›", 17, GOLD, true)
-	symbol(pos.x + 42, pos.y + 50, "熟食")
-	mid(pos.x + 65, pos.y + 50, 100, "%d / %d" % [n.fed, n.need], 18, PAPER if n.fed == n.need else "ffae86")
-	symbol(pos.x + 42, pos.y + 88, "木炭")
-	mid(pos.x + 65, pos.y + 88, 100, "%d / %d" % [n.fuel, n.due], 18, PAPER if n.fuel == n.due else "ffae86")
+	mid(pos.x, pos.y + 16, 354, "口粮与篝火  ›", 17, GOLD, true)
+	symbol(pos.x + 35, pos.y + 44, "熟食")
+	mid(pos.x + 59, pos.y + 44, 105, "%d / %d" % [n.fed, n.need], 18, PAPER if n.fed == n.need else "ffae86")
+	symbol(pos.x + 202, pos.y + 44, "木炭")
+	mid(pos.x + 226, pos.y + 44, 105, "%d / %d" % [n.fuel, n.due], 18, PAPER if n.fuel == n.due else "ffae86")
 	if game.card_mode:
 		var score = game.morale.average(game)
 		var tint = "ffac85" if score < game.Morale.LOW else (GREEN if score >= game.Morale.HIGH else GOLD)
@@ -817,14 +814,13 @@ func draw_calamity(preview):
 func draw_orders(preview):
 	var x = 1210
 	watch.badge(self, preview)
-	orders_panel.draw_cards(self)
 	orders_panel.draw_progress(self)
 	if game.finished():
 		box(END_TURN, GOLD)
-		mid(x, 626, 354, "再建一座村庄", 23, INK, true)
+		mid(x, 642, 354, "再建一座村庄", 23, INK, true)
 		return
 	if game.deadline_reached():
-		mid(x + 12, 619, 330, "点击左侧任务卡提交！", 21, GOLD, true)
+		mid(x + 12, 642, 330, "打开大王任务提交！", 21, GOLD, true)
 		return
 	var tint = INK if preview.possible else MUTE
 	box(END_TURN, (PAPER if hovered(END_TURN) else GOLD) if preview.possible else "294946", 12, GOLD)
@@ -833,9 +829,7 @@ func draw_orders(preview):
 		end_label += "  ·  还差 %d 进度" % (game.orders.goal - game.victory_progress())
 	elif preview.alert_gain and game.alert.value + preview.alert_gain == game.Alert.LIMIT:
 		end_label += "  ·  触发天劫"
-	elif preview.possible:
-		end_label += "  ·  换帮工"
-	mid(x + 26, 613, 302, end_label, 24, tint, true)
+	mid(x + 26, 630, 302, end_label, 24, tint, true)
 	var summary = "%d 座开工  ·  木材 %+d  熟食 %+d" % [preview.active.size(), preview.delta["木材"], preview.delta["熟食"]]
 	if not preview.possible:
 		summary = "暂无产出，请检查岗位与配方"
@@ -861,7 +855,7 @@ func draw_orders(preview):
 		tint = "883a26"
 	elif preview.morale.earned:
 		summary = "本月预计获得民心进度 +%d" % preview.morale.earned
-	mid(x, 643, 354, summary, 16, tint)
+	mid(x, 659, 354, summary, 16, tint)
 
 
 func draw_hand():

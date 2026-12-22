@@ -143,7 +143,10 @@ func run():
 	var panel = ui.orders_panel
 	for j in 2:
 		for i in g.BOARD_SIZE:
-			check(not panel.card(j).intersects(ui.tile(i)), "orders have their own area")
+			check(not panel.ENTRY.intersects(ui.tile(i)), "task entry outside grid")
+	check(ui.dialog == "", "tasks hidden by default")
+	ui.click(panel.ENTRY.get_center())
+	check(ui.dialog == "orders", "open task panel")
 	ui.click(panel.card(1).get_center())
 	ui.click(panel.card(0).get_center())
 	await process_frame
@@ -168,6 +171,7 @@ func run():
 	g.orders.progress = {"熟食": 60, "木板": 12}
 	ui.click(panel.card(0).get_center())
 	check(g.won() and ui.profile.wins == 1, "victory via UI")
+	ui.click(panel.TASK_CLOSE.get_center())
 	ui.click(panel.GROWTH.get_center())
 	ui.queue_redraw()
 	await process_frame

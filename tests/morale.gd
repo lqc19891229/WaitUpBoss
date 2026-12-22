@@ -24,8 +24,8 @@ func build(g, label, plot):
 func opening():
 	var g = Village.new(164, true)
 	g.cards.play(g, g.terrain.find("松树林"), 0)
-	check(build(g, "伐木场", 4), "logging")
-	g.move_unit(0, 4)
+	check(build(g, "伐木场", 8), "logging")
+	g.move_unit(0, 8)
 	return g
 
 
@@ -37,7 +37,7 @@ func supplied(g):
 	g.stock["陶器"] = 10
 	g.stock["野果"] = 10
 	g.stock["灵草"] = 10
-	check(build(g, "简陋住房", 5), "comfort house")
+	check(build(g, "简陋住房", 9), "comfort house")
 	for kind in g.kinds:
 		g.morale.supply[kind] = true
 
@@ -45,11 +45,11 @@ func supplied(g):
 func run():
 	var g = opening()
 	var m = g.morale
-	var normal = g.simulate().details[4].amount
+	var normal = g.simulate().details[8].amount
 	m.values[0] = m.HIGH
-	check(g.simulate().details[4].amount == normal + 1, "high mood increases output")
+	check(g.simulate().details[8].amount == normal + 1, "high mood increases output")
 	m.values[0] = m.LOW - 1
-	check(g.simulate().details[4].amount == normal - 1, "low mood decreases output")
+	check(g.simulate().details[8].amount == normal - 1, "low mood decreases output")
 	m.values[0] = m.BASE[0]
 	supplied(g)
 	g.production.reserve["酒水"] = 10
@@ -69,18 +69,18 @@ func run():
 	m.values[0] = 0
 	m.low_months[0] = m.LEAVE_MONTHS - 1
 	check(not g.end_turn() and m.values[0] == 0 and m.low_months[0] == m.LEAVE_MONTHS - 1, "empty turn no departure")
-	g.move_unit(0, 4)
+	g.move_unit(0, 8)
 	# Distinct same-species IDs, preferred idle departure. Subsequent IDs are remapped.
 	g.add_unit(0)
 	g.add_unit(3)
-	check(build(g, "简易工坊", 6), "second worker plot")
-	g.move_unit(5, 6)
+	check(build(g, "简易工坊", 10), "second worker plot")
+	g.move_unit(5, 10)
 	for key in g.production.FOODS:
 		g.stock[key] = 0
 		g.production.edible[key] = false
 	p = g.simulate()
 	check(p.morale.departures == [4] and g.kinds.size() == 6, "departure preview")
-	check(g.end_turn() and g.kinds.size() == 5 and g.slots[4] == 0 and g.slots[6] == 4 and g.kinds[4] == 3, "departure removes idle and remaps slots")
+	check(g.end_turn() and g.kinds.size() == 5 and g.slots[8] == 0 and g.slots[10] == 4 and g.kinds[4] == 3, "departure removes idle and remaps slots")
 	check(m.low_months[0] == 0 and 4 not in g.hand, "departure timer and no ghost cards")
 	g = opening()
 	# A sustained collapse can end the run; losing population is not a free way to remove hunger.
@@ -121,7 +121,7 @@ func run():
 			b = "果园"
 			land = g.terrain.find("野果丛")
 		g.cards.play(g, land, slot)
-		check(build(g, b, 4 + slot), "task building " + b)
+		check(build(g, b, g.cards.SITE_COUNT + slot), "task building " + b)
 	check(g.orders.ready(g) and g.orders.claim(g) and g.won() and g.profile.wins == 1, "mixed task and morale victory")
 	# UI click and toggle use the same actual state as production.
 	var ui = Main.new()

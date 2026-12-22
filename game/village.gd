@@ -6,8 +6,8 @@ const Alert = preload("res://game/alert.gd")
 const Seasons = preload("res://data/seasons.gd")
 const Terrain = preload("res://data/terrain.gd")
 const Cards = preload("res://game/monthly_cards.gd")
-const BUILDING_COUNT = 14
-const BOARD_SIZE = Cards.SITE_COUNT + BUILDING_COUNT
+const BUILDING_COUNT = 16
+var BOARD_SIZE = Cards.SITE_COUNT + BUILDING_COUNT
 # 预建村庄仅用于旧经济测试，保留固定地形位置。
 const MOUNTAIN_SIZE = 8
 const COLS = 5
@@ -78,6 +78,7 @@ var cards = Cards.new()
 func _init(seed_value = null, use_card_board = false, king_profile = null):
 	profile = king_profile if king_profile != null else Profile.new()
 	card_mode = use_card_board
+	BOARD_SIZE = Cards.SITE_COUNT + BUILDING_COUNT if card_mode else MOUNTAIN_SIZE + COLS * 2
 	map_seed = randi() if seed_value == null else seed_value
 	orders = Orders.new(map_seed, card_mode)
 	var landscape = Terrain.generate(map_seed, card_mode)
@@ -309,8 +310,6 @@ func specialty(kind):
 
 
 func worker_kind(i):
-	if cards.guest_plot == i:
-		return cards.hand[cards.HELPER].kind
 	return kinds[slots[i]] if slots[i] >= 0 else -1
 
 
@@ -318,7 +317,7 @@ func worker_label(i):
 	var kind = worker_kind(i)
 	if kind < 0:
 		return "待入驻"
-	return YAO[kind] + ("·帮工" if cards.guest_plot == i else "")
+	return YAO[kind]
 
 
 func worker_bonus(i):
@@ -405,10 +404,6 @@ func move_building(source, target):
 			cards.links[slot] = target
 		elif cards.links[slot] == target:
 			cards.links[slot] = source
-	if cards.guest_plot == source:
-		cards.guest_plot = target
-	elif cards.guest_plot == target:
-		cards.guest_plot = source
 	active.clear()
 	message = "已调整建筑顺序，小妖、等级和生产设置一起移动。"
 	return true
@@ -517,8 +512,6 @@ func _construct(i, b, cost, prepaid = false):
 		cards.take_random(b)
 	if card_mode:
 		cards.bind_source(i, cards.source_for(self, b, i))
-	if cards.guest_plot == i:
-		cards.recall()
 	if not old:
 		alert.record("新建", 1, turns)
 	invested[i] = cost
@@ -592,8 +585,6 @@ func demolish(i):
 		cards.bind_source(i, -1)
 	if id >= 0:
 		message += "%s 已回到手牌。" % YAO[kinds[id]]
-	if cards.guest_plot == i:
-		cards.recall()
 	buildings[i] = ""
 	tiers[i] = 0
 	slots[i] = -1
@@ -626,8 +617,6 @@ func move_unit(id, target):
 			slots[target] = other
 		message = error
 		return
-	if target >= 0 and target == cards.guest_plot:
-		cards.recall()
 	if source < 0:
 		hand.erase(id)
 		if other >= 0:
@@ -792,5 +781,5 @@ func end_turn():
 	elif lost():
 		message = ("小妖全部离村，妖村覆灭。" if kinds.is_empty() else "妖村未能渡过天劫。") + " 通关进度 %d/%d" % [victory_progress(), orders.goal]
 	elif deadline_reached():
-		message = "最后的任务已达成，点击任务卡接大王回家！"
+		message = "最后的任务已达成，打开大王任务提交，接大王回家！"
 	return true

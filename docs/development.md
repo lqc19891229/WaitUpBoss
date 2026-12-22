@@ -11,12 +11,12 @@
 | 想修改的内容 | 数据与规则 | 界面 |
 |---|---|---|
 | 地图资源池、储量、储备牌堆、可建类型、地形加成 | [terrain.gd](../data/terrain.gd) | [资源手牌与落点提示](../ui/monthly_hand.gd) |
-| 资源格配对、储量扣减、废卡堆、补抽、合成扣料、帮工 | [monthly_cards.gd](../game/monthly_cards.gd) | [棋盘交互](../ui/main.gd) |
+| 资源格配对、储量扣减、废卡堆、补抽、合成扣料 | [monthly_cards.gd](../game/monthly_cards.gd) | [棋盘交互](../ui/main.gd) |
 | 小妖派遣、床位、招募、月结 | [village.gd](../game/village.gd) | [棋盘与岗位](../ui/main.gd) |
 | 建筑分类、造价、随机卡售价、等级效果 | [buildings.gd](../data/buildings.gd) | [建筑图鉴](../ui/catalog.gd) · [管理与拆除](../ui/management.gd) |
 | 配方星级、原料分组和优先级、生产预览与结算 | [recipes.gd](../data/recipes.gd) · [production.gd](../game/production.gd) | [配方、库存与口粮](../ui/production_panel.gd) |
 | 士气、民心、偏好物资与离村 | [morale.gd](../game/morale.gd) · [village.gd](../game/village.gd) | [士气面板](../ui/production_panel.gd) |
-| 任务池、进度、交付与通关 | [任务配置](../data/orders.gd) · [任务结算](../game/orders.gd) | [任务卡](../ui/orders_panel.gd) |
+| 任务池、进度、交付与通关 | [任务配置](../data/orders.gd) · [任务结算](../game/orders.gd) | [任务弹窗](../ui/orders_panel.gd) |
 | 大王能力、胜场和本机存档 | [king_profile.gd](../game/king_profile.gd) | [能力面板](../ui/orders_panel.gd) |
 | 商人偏好、货单、定价、随机建筑卡轮换 | [trade.gd](../game/trade.gd) | [商路](../ui/trade_panel.gd) |
 | 季节产量、篝火热力、天气概率 | [seasons.gd](../data/seasons.gd) · [weather.gd](../data/weather.gd) | [四季历](../ui/production_panel.gd) |

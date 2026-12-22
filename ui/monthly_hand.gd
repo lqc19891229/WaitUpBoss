@@ -2,7 +2,6 @@ extends RefCounted
 
 const Deck = preload("res://game/monthly_cards.gd")
 const GREEN = "92d5af"
-const LILAC = "d2b6f6"
 const TRAY = Rect2(32, 748, 904, 138)
 var selected = -1
 var pressed = -1
@@ -14,9 +13,9 @@ func clear():
 
 
 func rect(i):
-	if i < Deck.HELPER:
+	if i < Deck.RESOURCE_COUNT:
 		return Rect2(42 + (i % 4) * 148, 757 + (i / 4) * 63, 141, 57)
-	return Rect2(634 + (i - Deck.HELPER) * 149, 757, 142, 120)
+	return Rect2(634, 757, 288, 120)
 
 
 func at(g, p):
@@ -32,7 +31,7 @@ func select_card(ui, index):
 	ui.clear_selection()
 	if cancel:
 		return
-	if index in deck.sources or (index == Deck.HELPER and deck.guest_plot >= 0):
+	if index in deck.sources:
 		ui.game.message = hint(ui.game, index)
 		return
 	selected = index
@@ -45,8 +44,8 @@ func play_at(ui, index, p):
 		if ui.tile(i).has_point(p):
 			g.cards.play(g, index, i)
 			return
-	if index < Deck.HELPER:
-		g.message = "资源牌只能放入左侧资源区，派小妖到对应建筑工作后才有产出。"
+	if index < Deck.RESOURCE_COUNT:
+		g.message = "资源牌只能放入上方资源区，派小妖到对应建筑工作后才有产出。"
 
 
 func outputs(g, site):
@@ -72,20 +71,16 @@ func hint(g, index):
 			return "%s  ·  储量 %d/%d  →  %s  →  %s%s  ·  %s" % [c.name, c.remaining, c.capacity, " / ".join(site.options), outputs(g, site), effect, tip]
 		"建筑":
 			return "已付 %s，放到高亮的建筑空格。右键取消可退回全部建材%s。" % [g.material_label(c.cost), "及随机卡" if c.get("random", false) else ""]
-		"小妖":
-			if g.cards.guest_plot >= 0:
-				return "已在%s帮工，右键点击建筑可召回。" % g.buildings[g.cards.guest_plot]
-			return "指派到空闲生产岗位，帮工一个月，不占床位和口粮。专长建筑「%s」产量 +1。" % g.JOB[c.kind]
 	return ""
 
 
 func draw_targets(ui, index):
 	var g = ui.game
 	var c = g.cards.hand[index]
-	var color = GREEN if c.type == "资源" else (LILAC if c.type == "小妖" else ui.GOLD)
+	var color = GREEN if c.type == "资源" else ui.GOLD
 	for i in g.BOARD_SIZE:
 		if not g.cards.error(g, index, i):
-			var t = ui.job_rect(i) if c.type == "小妖" else ui.tile(i)
+			var t = ui.tile(i)
 			ui.box(t, "f6ffe724" if t.has_point(ui.pointer) else "ffffff00", 12, color, 3)
 
 
@@ -124,49 +119,37 @@ func draw(ui):
 		ui.mid(32, 817, 904, "本局已结束采集", 21, ui.MUTE)
 		return
 	var focus = pressed if ui.dragging else selected
-	ui.txt(42, 701, 275, "本局资源牌   ·   已选 %d / 4" % (4 - deck.sources.count(-1)), 19, GREEN, HORIZONTAL_ALIGNMENT_LEFT, true)
+	ui.txt(42, 701, 275, "本局资源牌   ·   已选 %d / %d" % [Deck.SITE_COUNT - deck.sources.count(-1), Deck.SITE_COUNT], 19, GREEN, HORIZONTAL_ALIGNMENT_LEFT, true)
 	ui.txt(317, 701, 302, "资源牌堆 %d  ·  废卡堆 %d" % [deck.resource_deck.size(), deck.discard_pile.size()], 16, ui.MUTE, HORIZONTAL_ALIGNMENT_RIGHT)
-	for i in Deck.HELPER:
+	for i in Deck.RESOURCE_COUNT:
 		draw_resource(ui, i, focus)
-	for i in [Deck.HELPER, Deck.BUILDING]:
-		var r = rect(i)
-		var x = r.position.x
-		var guest = i == Deck.HELPER
-		var tone = LILAC if guest else ui.GOLD
-		var active = focus == i or ui.hovered(r)
-		ui.mid(x, 701, r.size.x, "本月帮工" if guest else "建筑卡包 · %d" % deck.random_total(), 17, tone, true)
-		ui.box(r, "415c54" if active else ("32384c" if guest else "383d34"), 10, tone, 2 if active else 1)
-		var title = "合成建筑牌"
-		var label = "消耗库存  ›"
-		if guest:
-			var c = deck.hand[i]
-			ui.portrait(x + 71, 791, c.kind, 24)
-			title = c.name
-			label = g.JOB[c.kind] + " +1" if deck.guest_plot < 0 else "已指派"
-		else:
-			if deck.has_building():
-				title = deck.hand[i].name
-				label = "随机卡·待放置" if deck.hand[i].get("random", false) else "基础卡·待放置"
-			elif deck.random_total() > 0:
-				title = "选择建筑卡"
-				label = "随机卡 %d 张 ›" % deck.random_total()
-			var b = deck.hand[i].name if deck.has_building() else (deck.random_cards.keys()[0] if deck.random_total() > 0 else "简易工坊")
-			ui.hut(x + 71, 789, g.Buildings.region(b), b)
-		ui.mid(x + 3, 829, 136, title, 19, ui.PAPER, true)
-		ui.box(Rect2(x + 6, 844, 130, 27), ui.INK, 6)
-		ui.mid(x + 6, 857, 130, label, 15, tone)
-		if guest and ui.deal_time > 0:
-			ui.draw_rect(r.grow(-4), Color(1, 0.9, 0.68, ui.deal_time * 0.42))
+	var i = Deck.BUILDING
+	var r = rect(i)
+	var x = r.position.x
+	var active = focus == i or ui.hovered(r)
+	ui.mid(x, 701, r.size.x, "建筑卡包 · %d" % deck.random_total(), 17, ui.GOLD, true)
+	ui.box(r, "415c54" if active else "383d34", 10, ui.GOLD, 2 if active else 1)
+	var title = "合成建筑牌"
+	var label = "消耗库存  ›"
+	if deck.has_building():
+		title = deck.hand[i].name
+		label = "随机卡·待放置" if deck.hand[i].get("random", false) else "基础卡·待放置"
+	elif deck.random_total() > 0:
+		title = "选择建筑卡"
+		label = "随机卡 %d 张 ›" % deck.random_total()
+	var b = deck.hand[i].name if deck.has_building() else (deck.random_cards.keys()[0] if deck.random_total() > 0 else "简易工坊")
+	ui.hut(x + 58, 817, g.Buildings.region(b), b)
+	ui.mid(x + 105, 800, 171, title, 22, ui.PAPER, true)
+	ui.box(Rect2(x + 111, 829, 164, 30), ui.INK, 6)
+	ui.mid(x + 111, 844, 164, label, 16, ui.GOLD)
 	if focus >= 0:
 		draw_targets(ui, focus)
 		if ui.dragging:
 			var c = deck.hand[focus]
-			var x = ui.pointer.x
+			var drag_x = ui.pointer.x
 			var y = ui.pointer.y - 33
 			match c.type:
 				"资源":
-					ui.landscape_icon(x, y, c.name)
+					ui.landscape_icon(drag_x, y, c.name)
 				"建筑":
-					ui.hut(x, y, g.Buildings.region(c.name), c.name)
-				"小妖":
-					ui.portrait(x, y, c.kind, 28)
+					ui.hut(drag_x, y, g.Buildings.region(c.name), c.name)

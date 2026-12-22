@@ -167,6 +167,7 @@ func run():
 	check(g.deadline_reached() and not g.finished() and g.orders.ready(g), "third batch usable")
 	ui.click(ui.END_TURN.get_center())
 	check(g.turns == 3 and not ui.dialog, "no fourth month")
+	ui.click(ui.orders_panel.ENTRY.get_center())
 	ui.click(ui.orders_panel.card(0).get_center())
 	check(g.won() and not g.lost() and g.profile.wins == 1, "manual victory at deadline")
 	ui.queue_free()

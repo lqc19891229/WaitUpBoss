@@ -1,22 +1,32 @@
 extends RefCounted
 
-const GROWTH = Rect2(1232, 523, 310, 55)
+const ENTRY = Rect2(1232, 365, 310, 49)
+const GROWTH = Rect2(1232, 423, 310, 48)
+const TASK_CLOSE = Rect2(673, 631, 254, 52)
 const CLOSE = Rect2(673, 650, 254, 52)
 const HINTS = {"连续": "连续满足口粮与热力，中断重计", "生产": "接令后累计产量，不扣库存", "交付": "提交时扣除所列物资", "拥有": "提交时检查村庄现状"}
 
 
 func card(j):
-	return Rect2(270 + j * 365, 510, 357, 165)
+	return Rect2(362 + j * 444, 317, 432, 244)
 
 
 func click(ui, p):
 	var g = ui.game
 	var orders = g.orders
-	if GROWTH.has_point(p):
-		ui.show_panel("growth")
+	if ui.dialog != "orders":
+		if ENTRY.has_point(p):
+			ui.show_panel("orders")
+			return true
+		if GROWTH.has_point(p):
+			ui.show_panel("growth")
+			return true
+		return false
+	if TASK_CLOSE.has_point(p):
+		ui.dismiss()
 		return true
 	if g.finished():
-		return false
+		return true
 	for j in 2:
 		if not card(j).has_point(p):
 			continue
@@ -32,19 +42,24 @@ func click(ui, p):
 			else:
 				orders.accept(g, j)
 		return true
-	return false
+	return true
 
 
 func draw_cards(ui):
 	var g = ui.game
 	var orders = g.orders
 	var stage = orders.completed.size()
+	ui.draw_rect(Rect2(0, 0, 1600, 900), Color("091c22dc"))
+	ui.box(Rect2(324, 183, 952, 535), "193b3d", 20, ui.GOLD, 2)
+	ui.mid(346, 233, 908, "大王任务", 34, ui.GOLD, true)
+	ui.mid(346, 273, 908, "通关进度 %d / %d   ·   任务 %d   +   民心 %d" % [g.victory_progress(), orders.goal, stage, g.morale.points], 21)
+	ui.box(TASK_CLOSE, ui.PAPER if TASK_CLOSE.has_point(ui.pointer) else ui.GOLD)
+	ui.mid(673, 657, 254, "返回棋盘", 21, ui.INK, true)
 	if g.finished():
-		ui.box(Rect2(270, 510, 722, 165), "243d40", 13, ui.GOLD)
-		ui.mid(282, 552, 698, "万妖谷  ·  " + ("大王归来" if g.won() else "妖村覆灭"), 28, ui.GOLD, true)
-		ui.mid(282, 595, 698, "历时 %d 个月   ·   任务 %d  +  民心 %d" % [g.turns, stage, g.morale.points], 19)
+		ui.mid(362, 359, 876, "万妖谷  ·  " + ("大王归来" if g.won() else "妖村覆灭"), 28, ui.GOLD, true)
+		ui.mid(362, 415, 876, "历时 %d 个月   ·   任务 %d  +  民心 %d" % [g.turns, stage, g.morale.points], 19)
 		var text = "、".join(orders.completed) if stage else ("民心得胜，大王归来。" if g.won() else "重新开局，选择第一道任务。")
-		ui.mid(282, 637, 698, text, 18, ui.MUTE)
+		ui.mid(362, 473, 876, text, 18, ui.MUTE)
 		return
 	for j in 2:
 		var r = card(j)
@@ -54,24 +69,29 @@ func draw_cards(ui):
 		var other = orders.selected >= 0 and not active
 		var o = orders.offers[stage][j]
 		var tone = ui.GREEN if active else (ui.MUTE if other else ui.GOLD)
-		var focus = ui.hovered(r) and not (other and g.locked())
+		var focus = r.has_point(ui.pointer) and not (other and g.locked())
 		ui.box(r, "254e42" if active else "213a3e", 12, ui.PAPER if focus else tone, 2 if active or focus else 1)
-		ui.box(Rect2(x + 12, 521, 69, 28), tone, 6)
-		ui.mid(x + 12, 535, 69, o.type, 16, ui.INK, true)
-		ui.txt(x + 93, 535, 244, o.name, 22, ui.PAPER, HORIZONTAL_ALIGNMENT_LEFT, true)
+		ui.box(Rect2(x + 16, 335, 69, 28), tone, 6)
+		ui.mid(x + 16, 349, 69, o.type, 16, ui.INK, true)
+		ui.txt(x + 100, 349, 316, o.name, 22, ui.PAPER, HORIZONTAL_ALIGNMENT_LEFT, true)
 		var goals = []
 		for k in o.goals:
 			var value = orders.count(g, o, k) if active or o.type in ["拥有", "交付"] else 0
 			goals.append("%s %d/%d" % [k, value, o.goals[k]] + (" 月" if o.type == "连续" else ""))
-		ui.mid(x + 9, 568, 339, "  ·  ".join(goals), 19, tone, true)
+		for k in goals.size():
+			ui.mid(x + 9, 384 + k * 26, 414, goals[k], 19, tone, true)
+		ui.mid(x + 9, 441, 414, HINTS[o.type], 16, ui.MUTE)
 		var building_reward = orders.reward_card()
-		ui.mid(x + 9, 597, 339, "额外奖励：%s建筑卡 ×1" % building_reward if building_reward else HINTS[o.type], 16, ui.GOLD if building_reward else ui.MUTE)
+		if building_reward:
+			ui.mid(x + 9, 473, 414, "额外奖励：%s建筑卡 ×1" % building_reward, 16, ui.GOLD)
 		var action = "提交任务" if ready else ("进行中" if active else ("改接" if other else "接取"))
 		if other and g.locked():
 			action = "已关闭"
 		var reward = g.material_label(o.reward) + " 和伙伴" if o.reward else "本局通关"
-		ui.box(Rect2(x + 10, 620, 337, 43), tone if ready or focus else ui.INK, 8)
-		ui.mid(x + 12, 641, 333, action + "   ·   " + reward, 18, ui.INK if ready or focus else tone, true)
+		ui.box(Rect2(x + 12, 499, 408, 48), tone if ready or focus else ui.INK, 8)
+		ui.mid(x + 14, 523, 404, action + "   ·   " + reward, 18, ui.INK if ready or focus else tone, true)
+
+	ui.mid(350, 593, 900, "接取或提交任务不会推进月份。改接会清除本轮累计进度。", 18, ui.MUTE)
 
 
 func draw_progress(ui):
@@ -80,34 +100,23 @@ func draw_progress(ui):
 	var tasks = orders.completed.size()
 	var done = g.victory_progress()
 	var x = 1210
-	ui.box(Rect2(x, 267, 354, 412), "1e4142", 16, "816f4d")
-	ui.tower(x, 267, done, g.alert.stage())
-	ui.mid(x, 416, 354, "通关进度   ·   %d / %d" % [done, orders.goal], 24, ui.GOLD, true)
+	ui.box(Rect2(x, 267, 354, 214), "1e4142", 16, "816f4d")
+	ui.mid(x, 293, 354, "通关进度   ·   %d / %d" % [done, orders.goal], 24, ui.GOLD, true)
 	for j in orders.goal:
-		ui.box(Rect2(x + 24 + 62 * j, 440, 57, 10), ui.GOLD if j < tasks else (ui.GREEN if j < done else ui.INK), 5)
-	var note = "任务 %d  + 民心 %d" % [tasks, g.morale.points]
+		ui.box(Rect2(x + 24 + 62 * j, 315, 57, 10), ui.GOLD if j < tasks else (ui.GREEN if j < done else ui.INK), 5)
+	var progress_note = "任务 %d  + 民心 %d" % [tasks, g.morale.points]
 	if g.finished():
-		note = "本局通关  ·  大王归来" if g.won() else "本局结束  ·  妖村覆灭"
-	elif orders.selected >= 0:
-		note = "任务 %d  + 民心 %d" % [tasks, g.morale.points] + ("  ·  可提交" if orders.ready(g) else "")
-	ui.mid(x + 12, 472, 330, note, 20, ui.PAPER, true)
-	var hint = "再得 1 点任务或民心进度即可通关"
-	if done < orders.goal - 1:
-		var entering = g.kinds.size() < g.pop_limit()
-		var gain = g.Alert.ORDERS[tasks] + int(entering)
-		hint = "伙伴入村" if entering else "伙伴等候"
-		if not g.alert.besieged():
-			hint += "  ·  触发天劫" if g.alert.value + gain >= g.Alert.LIMIT else "  ·  共增 %d 警戒" % gain
-	if g.finished():
-		hint = "已解锁能力下局生效" if g.won() else "已解锁的大王能力保留"
-	ui.mid(x + 12, 502, 330, g.profile.error if g.profile.error else hint, 16, ui.MUTE)
+		progress_note = "本局通关 · 大王归来" if g.won() else "本局结束 · 妖村覆灭"
+	ui.mid(x + 12, 345, 330, progress_note, 18, ui.PAPER, true)
+	var ready = not g.finished() and orders.selected >= 0 and orders.ready(g)
+	var label = "大王任务  ·  查看 ›" if g.finished() else ("大王任务  ·  可提交 ›" if ready else "大王任务  ›")
+	ui.box(ENTRY, ui.GOLD if ready else ("3b6557" if ui.hovered(ENTRY) else "2c5250"), 10, ui.GOLD)
+	ui.mid(ENTRY.position.x, ENTRY.get_center().y, ENTRY.size.x, label, 22, ui.INK if ready else ui.GOLD, true)
 	var powers = g.profile.POWERS
 	var wins = g.profile.wins
-	var label = "大王能力   %d / %d   ›" % [mini(wins, powers.size()), powers.size()]
-	if g.won() and wins in range(1, powers.size() + 1):
-		label = "解锁「%s」  ·  查看能力 ›" % powers[wins - 1].name
+	label = "大王能力   %d / %d   ›" % [mini(wins, powers.size()), powers.size()]
 	ui.box(GROWTH, "3b6557" if ui.hovered(GROWTH) else "2c5250", 10, ui.GOLD)
-	ui.mid(x + 22, 550, 310, label, 20, ui.GOLD, true)
+	ui.mid(GROWTH.position.x, GROWTH.get_center().y, GROWTH.size.x, label, 19, ui.GOLD, true)
 
 
 func draw_growth(ui):
