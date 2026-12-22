@@ -1,0 +1,64 @@
+# 大王，等我！开发与测试
+
+[返回首页](../README.md) · [玩法手册](guide.md)
+
+## 代码入口
+
+[project.godot](../project.godot) 将 [village.tscn](../village.tscn) 设为主场景。[ui/main.gd](../ui/main.gd) 用 `Village.new(null, true)` 创建随机卡牌棋盘，负责棋盘交互和重新开局。
+
+复现地图时，可在测试脚本里用 `Village.new(42, true)` 固定种子。省略第二个参数的 `Village.new(42)` 会生成预建村庄，便于单独测试经济和生产规则。验证玩家实际开局时请传入 `true`。
+
+| 想修改的内容 | 数据与规则 | 界面 |
+|---|---|---|
+| 地图资源池、可建类型、地形加成 | [terrain.gd](../data/terrain.gd) | [资源手牌与落点提示](../ui/monthly_hand.gd) |
+| 资源格配对、合成扣料、建筑牌退料、帮工 | [monthly_cards.gd](../game/monthly_cards.gd) | [棋盘交互](../ui/main.gd) |
+| 小妖派遣、床位、招募、解封 | [village.gd](../game/village.gd) | [棋盘与岗位](../ui/main.gd) |
+| 建筑区域、造价、蓝图、等级效果 | [buildings.gd](../data/buildings.gd) | [建筑图鉴](../ui/catalog.gd) · [管理与拆除](../ui/management.gd) |
+| 配方星级、原料、生产预览与结算 | [recipes.gd](../data/recipes.gd) · [production.gd](../game/production.gd) | [配方、库存与口粮](../ui/production_panel.gd) |
+| 商人偏好、货单、定价、蓝图轮换 | [trade.gd](../game/trade.gd) | [商路](../ui/trade_panel.gd) |
+| 季节产量、篝火热力、天气概率 | [seasons.gd](../data/seasons.gd) · [weather.gd](../data/weather.gd) | [四季历](../ui/production_panel.gd) |
+| 警戒计分、隐匿、天劫期限 | [alert.gd](../game/alert.gd) | [警戒条与详情](../ui/alert_panel.gd) |
+| 双方属性、敌阵、选敌与战斗结算 | [combat.gd](../data/combat.gd) · [battle.gd](../game/battle.gd) | [演武场](../ui/battle_panel.gd) |
+
+建筑、资源、小妖头像和锁妖塔的绘制逻辑集中在 [ui/art.gd](../ui/art.gd)。
+
+## 自动化测试
+
+在仓库根目录执行以下命令。示例使用 `godot`，如果本机命令名不同，请替换为 Godot 可执行文件的路径。
+
+先检查主场景能否启动，再从空棋盘跑一遍卡牌专项测试。
+
+```sh
+godot --headless --quit-after 6
+godot --headless --script tests/cards.gd
+```
+
+[卡牌专项测试](../tests/cards.gd) 覆盖开局发牌、同号格配对、错误落点、库存扣费和退料、岗位指派、特殊产出与跨月保留。通关测试使用 100 个地图种子，检查每局能否完成五层解封。
+
+### 按模块验证
+
+| 测试脚本 | 验证内容 |
+|---|---|
+| [play.gd](../tests/play.gd) | 村庄基础操作、生产与解封流程 |
+| [production.gd](../tests/production.gd) | 配方切换、生产目标、库存保护、口粮与短缺 |
+| [buildings.gd](../tests/buildings.gd) | 建造、移动、升级、改建与拆除 |
+| [catalog.gd](../tests/catalog.gd) | 建筑图鉴、蓝图状态和建造界面 |
+| [terrain.gd](../tests/terrain.gd) | 1,000 张地图的资源分布，以及具备指定蓝图的 100 局产业路线 |
+| [trade.gd](../tests/trade.gd) | 商人到访、预告、交易价格、保留量、购买蓝图与重开 |
+| [basic.gd](../tests/basic.gd) | 对同一批 100 张地图分别验证不交易和只买卖物资两条路线 |
+| [seasons.gd](../tests/seasons.gd) | 四季产量、冬季燃料和跨季结算 |
+| [weather.gd](../tests/weather.gd) | 天气概率、灾害效果与跨年预报 |
+| [alert.gd](../tests/alert.gd) | 警戒来源、隐匿、天劫期限、最后一月解封与失败重开 |
+| [battle.gd](../tests/battle.gd) | 布阵、目标选择、行动顺序、播放与直接结算一致性、村庄状态隔离 |
+
+### 运行全部测试
+
+在 Bash 或 Git Bash 中执行。任一脚本返回失败时停止，方便定位问题。[fixture.gd](../tests/fixture.gd) 是共用的测试辅助脚本，不单独运行。
+
+```bash
+(
+  for suite in cards play production buildings catalog terrain trade basic seasons weather alert battle; do
+    godot --headless --script "tests/${suite}.gd" || exit 1
+  done
+)
+```
