@@ -29,10 +29,8 @@ func select_card(ui, index):
 	ui.clear_selection()
 	if cancel:
 		return
-	if c.used or not g.cards.remaining or c.type == "资源":
+	if c.used or (not g.cards.remaining and c.type != "建筑") or c.type == "资源":
 		g.cards.play(g, index)
-	elif c.type == "建筑" and not g.can_afford(c.cost):
-		g.message = "建材不足，需要 " + g.material_label(c.cost)
 	else:
 		selected = index
 
@@ -52,8 +50,6 @@ func play_at(ui, index, p):
 			var reason = g.cards.error(g, index, i)
 			if reason:
 				g.message = reason
-			elif c.type == "建筑":
-				ui.spend(c.cost, g.cards.play.bind(g, index, i))
 			else:
 				g.cards.play(g, index, i)
 			return
@@ -63,26 +59,23 @@ func hint(g, index):
 	var c = g.cards.hand[index]
 	if c.used:
 		return "已派出，右键点击帮工可撤回并退还次数。" if c.type == "小妖" else "本月已打出这张牌。"
-	if not g.cards.remaining:
+	if not g.cards.remaining and c.type != "建筑":
 		return "本月出牌次数已用完，仍可自由安排常驻小妖。"
 	match c.type:
 		"资源":
 			return "点击或拖到顶部库存，立即获得 %d %s，可用于本月建造和生产。" % [c.amount, c.name]
 		"建筑":
 			var row = g.Buildings.region(c.name)
-			var cost = g.material_label(c.cost)
-			if not g.can_afford(c.cost):
-				return "建材不足，优惠后需 %s。现有 %s。" % [cost, g.material_label(c.cost, g.stock)]
-			return "放到%s高亮空地，花 %s 建造%s，节省 1 %s。" % [g.ROWS[row][0], cost, c.name, c.cost.keys()[0]]
+			return "已付 %s，放到%s的高亮空格。右键点击建筑牌可全额退回建材。" % [g.material_label(c.cost), g.ROWS[row][0]]
 		"小妖":
-			return "放到空闲生产建筑，帮工一个月，不占床位和口粮。专长建筑「%s」产量 +1。" % g.JOB[c.kind]
+			return "指派到空闲生产岗位，帮工一个月，不占床位和口粮。专长建筑「%s」产量 +1。" % g.JOB[c.kind]
 	return ""
 
 
 func draw_targets(ui, index):
 	var g = ui.game
 	var c = g.cards.hand[index]
-	if c.used or not g.cards.remaining:
+	if c.used or (not g.cards.remaining and c.type != "建筑"):
 		return
 	var color = Color(COLORS[c.type])
 	if c.type == "资源":
@@ -90,7 +83,7 @@ func draw_targets(ui, index):
 	else:
 		for i in g.BOARD_SIZE:
 			if not g.cards.error(g, index, i):
-				var t = ui.tile(i)
+				var t = ui.job_rect(i) if c.type == "小妖" else ui.tile(i)
 				ui.box(t, "f6ffe724" if t.has_point(ui.pointer) else "ffffff00", 12, COLORS[c.type], 4)
 
 
@@ -122,7 +115,14 @@ func draw(ui):
 	for j in deck.LIMIT:
 		ui.dot(155 + j * 23, 701, 8, ui.GOLD if j < deck.remaining else "41605b")
 	ui.txt(200, 701, 230, "还能出 %d 张" % deck.remaining if deck.remaining else "次数已用完", 17, ui.PAPER)
-	ui.txt(400, 701, 380, "每月抽 4 张   ·   月末弃掉余牌", 16, ui.MUTE, HORIZONTAL_ALIGNMENT_RIGHT)
+	ui.txt(340, 701, 242, "每月抽三选二", 16, ui.MUTE, HORIZONTAL_ALIGNMENT_RIGHT)
+	ui.mid(603, 701, 179, "建筑牌 · 可留存", 17, ui.GOLD, true)
+	if not deck.has_building():
+		var slot = rect(deck.BUILDING)
+		ui.box(slot, "4d503d" if ui.hovered(slot) else "383d34", 11, ui.GOLD, 2)
+		ui.hut(691, 794, 2, "简易工坊")
+		ui.mid(603, 838, 179, "合成建筑牌", 20, ui.GOLD, true)
+		ui.mid(603, 862, 179, "消耗库存  ›", 15, ui.PAPER)
 	for i in deck.hand.size():
 		var c = deck.hand[i]
 		var r = rect(i)
@@ -130,15 +130,14 @@ func draw(ui):
 		var glow = clampf((ui.deal_time - (3 - i) * 0.07) / 0.24, 0, 1)
 		var x = r.position.x
 		var tone = COLORS[c.type]
-		var active = not c.used and deck.remaining > 0
+		var active = c.type == "建筑" or (not c.used and deck.remaining > 0)
 		var hover = active and (i == focus or ui.hovered(r))
 		var label = ""
-		var shortfall = c.type == "建筑" and not g.can_afford(c.cost)
 		match c.type:
 			"资源":
 				label = "点击入库  +%d" % c.amount
 			"建筑":
-				label = g.material_label(c.cost) + ("  ·  不足" if shortfall else "  ·  建造")
+				label = "拖到空格  ·  已付建材"
 			"小妖":
 				label = g.JOB[c.kind] + " +1  ·  帮工"
 		if not active:
@@ -152,8 +151,7 @@ func draw(ui):
 		if not active:
 			ui.box(r, "11282b88", 11)
 		ui.box(Rect2(x + 8, 834, 163, 34), tone if hover else ui.INK, 8)
-		var ink = "ffad87" if active and shortfall else tone
-		ui.mid(x + 8, 851, 163, label, 17, ui.INK if hover else ink)
+		ui.mid(x + 8, 851, 163, label, 17, ui.INK if hover else tone)
 		if glow and active:
 			ui.draw_rect(Rect2(x + 9, 758, 161, 3), Color(1, 0.88, 0.6, glow))
 			ui.draw_rect(r.grow(-4), Color(1, 0.9, 0.68, glow * 0.22))

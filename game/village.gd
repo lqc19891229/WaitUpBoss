@@ -63,23 +63,33 @@ var message = ""
 var active = []
 var production
 var trade
+var card_mode = false
 var cards = preload("res://game/monthly_cards.gd").new()
 
 
-func _init(seed_value = null):
+func _init(seed_value = null, use_card_board = false):
+	card_mode = use_card_board
 	map_seed = randi() if seed_value == null else seed_value
 	var landscape = Terrain.generate(map_seed)
 	terrain = landscape.sites
-	var opening = OPENING.duplicate()
-	opening[terrain.find("松树林")] = "伐木场"
+	var opening = {}
 	var food = Terrain.SITES[landscape.food].options[0]
-	opening[terrain.find(landscape.food)] = food
-	message = "试试把采石场牌放到岩石群，再派黑熊精帮工。常驻小妖可去伐木场、%s和简易厨房。" % food
+	if card_mode:
+		message = "① 点木材牌入库　② 点松树林合成伐木场　③ 放下建筑牌，再给它指派野猪妖。"
+		var rng = RandomNumberGenerator.new()
+		rng.seed = hash(["villagers", map_seed])
+		var farmers = 1 if food == "稻田" else 5
+		kinds = [0, farmers, [2, 4, 6, 7][rng.randi_range(0, 3)], 3]
+	else:
+		opening = OPENING.duplicate()
+		opening[terrain.find("松树林")] = "伐木场"
+		opening[terrain.find(landscape.food)] = food
+		message = "先派小妖去伐木场、%s和简易厨房。" % food
 	for key in RESOURCES:
 		stock[key] = 0
-	stock["木材"] = 3
+	stock["木材"] = 0 if card_mode else 3
 	# 普通春季果园只产 3 果，补齐第一批烤山果。
-	if food == "果园":
+	if not card_mode and food == "果园":
 		stock["野果"] = 1
 	stock["铜钱"] = Trade.START_MONEY
 	trade = Trade.new(map_seed)
@@ -362,10 +372,26 @@ func pay_materials(cost):
 
 
 func build(i, b):
-	return construct(i, b, build_cost(b))
+	# 空格只能接收已付费的建筑牌。管理面板的改建仍按新配方原地替换。
+	if card_mode and i >= 0 and i < BOARD_SIZE and not buildings[i]:
+		message = "先用库存合成建筑牌。"
+		return false
+	return _construct(i, b, build_cost(b))
 
 
-func construct(i, b, cost):
+func place_crafted(i):
+	if not card_mode or not cards.has_building():
+		return false
+	var c = cards.hand[cards.BUILDING]
+	if not cards.can_place(self, c.name, i):
+		return false
+	if not _construct(i, c.name, c.cost, true):
+		return false
+	cards.hand.pop_back()
+	return true
+
+
+func _construct(i, b, cost, prepaid = false):
 	if locked() or i < 0 or i >= slots.size():
 		return false
 	if b not in options_at(i):
@@ -376,7 +402,7 @@ func construct(i, b, cost):
 	if not trade.unlocked(b):
 		message = "还未学会建造%s，去山下商路购买蓝图。" % b if b in trade.deck else "%s蓝图本局不售。" % b
 		return false
-	if not pay_materials(cost):
+	if not prepaid and not pay_materials(cost):
 		return false
 	var old = buildings[i]
 	var old_tier = tiers[i]
@@ -386,8 +412,9 @@ func construct(i, b, cost):
 	if error:
 		buildings[i] = old
 		tiers[i] = old_tier
-		for key in cost:
-			stock[key] += cost[key]
+		if not prepaid:
+			for key in cost:
+				stock[key] += cost[key]
 		message = error
 		return false
 	if cards.guest_plot == i:

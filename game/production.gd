@@ -160,6 +160,9 @@ func plan_step(stock, i, tier, bonus, staffed, mouths, weather, sharing):
 
 # 无对应生产建筑时，只允许一只手牌小妖应急采集，优先补足重建伐木场的木材。
 func emergency_resource(game):
+	# 起手木材还没领取时，不用应急采集跳过第一回合。
+	if game.card_mode and game.turns == 0 and not game.cards.hand[0].used:
+		return ""
 	if "伐木场" not in game.buildings and game.stock["木材"] < game.BUILD_COST:
 		return "木材"
 	if "果园" not in game.buildings and "稻田" not in game.buildings:

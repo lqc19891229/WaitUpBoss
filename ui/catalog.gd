@@ -3,6 +3,7 @@ extends RefCounted
 const Buildings = preload("res://data/buildings.gd")
 const Recipes = preload("res://data/recipes.gd")
 const ENTRY = Rect2(151, 65, 111, 32)
+const CRAFT = Rect2(901, 748, 312, 49)
 const GUIDE = Rect2(1206, 155, 236, 53)
 const CLOSE = Rect2(1230, 748, 210, 49)
 const GROUPS = ["基础建筑", "已获蓝图", "未获蓝图"]
@@ -52,6 +53,12 @@ func open(ui, plot = -1, building = ""):
 
 func click(ui, p):
 	var guide = ui.dialog == "catalog"
+	if guide and ui.game.card_mode and CRAFT.has_point(p):
+		if not ui.game.trade.unlocked(selected) and selected in ui.game.trade.deck:
+			ui.market.open(ui, origin, selected)
+		else:
+			ui.craft(selected)
+		return
 	if CLOSE.has_point(p):
 		if guide and origin >= 0:
 			ui.open_build(origin, section)
@@ -137,7 +144,7 @@ func draw_build(ui):
 				labels.append(product + "★".repeat(routes[product]))
 			summary = "  ".join(labels)
 		ui.mid(x + 12, y + 119, 285, summary, 17, ui.MUTE)
-		var action = "点击改建" if current else "点击建造"
+		var action = "点击改建" if current else ("合成建筑牌" if g.card_mode else "点击建造")
 		if section == 2:
 			action = "%s  ·  %d 文  ›" % [g.trade.source(b), Buildings.BLUEPRINTS[b]]
 			if b not in g.trade.deck:
@@ -153,6 +160,8 @@ func draw_build(ui):
 		hint = g.site_effect(ui.plot)
 	elif section == 2:
 		hint = "点击可购买的蓝图查看商路。商人每季首月到访，图鉴可查所有配方。"
+	if g.card_mode and not current and section != 2:
+		hint = "点击配方扣除库存，获得一张建筑牌。将牌放在对应空格，再指派小妖开工。放置不再扣费。"
 	ui.txt(163, 694, 1260, hint, 19, ui.MUTE)
 	var impact = "保留住户，重置为一级和默认配方，原建筑不返还材料。" if current else ""
 	if not g.alert.besieged():
@@ -209,4 +218,11 @@ func draw_guide(ui):
 		ui.txt(517, 455, 895, info, 18, ui.MUTE)
 	elif b in Buildings.OPTIONAL:
 		ui.txt(517, 682, 895, "默认关闭的副业   ·   " + "、".join(Buildings.OPTIONAL[b]) + "。可在「生产配方」中开启。", 17, ui.MUTE)
-	ui.txt(161, 772, 1020, "图鉴列出基础数值。地块、季节、天气、小妖专长和物资短缺会影响实际产量。", 18, ui.MUTE)
+	if g.card_mode:
+		var reason = g.cards.craft_error(g, b)
+		if not g.trade.unlocked(b):
+			reason = "前往商路购图  ›" if b in g.trade.deck else "本局不售"
+		button(ui, CRAFT, reason if reason else "消耗库存合成建筑牌", not reason)
+		ui.txt(161, 772, 722, "先选建筑，再消耗库存合成。建筑牌可跨月保留，放置时不再扣费。", 18, ui.MUTE)
+	else:
+		ui.txt(161, 772, 1020, "图鉴列出基础数值。地块、季节、天气、小妖专长和物资短缺会影响实际产量。", 18, ui.MUTE)
