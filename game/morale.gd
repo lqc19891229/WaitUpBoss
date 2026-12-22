@@ -3,6 +3,7 @@ extends RefCounted
 # 每个种族独立记录士气；数值只在正式卡牌局的有效月结后改变。
 const BASE = [52, 55, 50, 48, 56, 54, 53, 49]
 const FAVORS = ["酒水", "野果", "酒水", "陶器", "熟食", "野果", "熟食", "灵草"]
+const PREMIUM = ["腌货", "糕点", "腌货", "糕点", "腌货", "糕点", "糕点", ""]
 const HIGH = 85
 const LOW = 30
 const CRITICAL = 18
@@ -47,7 +48,7 @@ func evaluate(g, stock, needs, calendar, possible):
 		return result
 	var food = roundi(62.0 * needs.fed / maxi(1, needs.need)) - 50
 	var warmth = roundi(28.0 * needs.fuel / maxi(1, needs.due)) - 20
-	var cooked = mini(6, roundi(6.0 * (needs.used.get("熟食", 0) + needs.shared) / pop))
+	var cooked = mini(6, roundi(6.0 * (needs.used.get("熟食", 0) + needs.used.get("糕点", 0) + needs.used.get("腌货", 0) + needs.shared) / pop))
 	var housing = mini(10, roundi(10.0 * (g.pop_limit() - g.BASE_POP) / pop))
 	var weather = -2 * calendar.weather.tier
 	for kind in BASE.size():
@@ -62,13 +63,22 @@ func evaluate(g, stock, needs, calendar, possible):
 				experts += 1
 		var work = roundi(4.0 * experts / count)
 		var favor = FAVORS[kind]
+		var premium = PREMIUM[kind]
 		var supplied = 0
+		var premium_count = 0
 		if possible and supply[kind]:
-			supplied = mini(count, maxi(0, stock[favor] - g.production.reserve[favor]))
-			stock[favor] -= supplied
-			if supplied:
-				result.spent[favor] = result.spent.get(favor, 0) + supplied
-		var preference = roundi(12.0 * supplied / count)
+			if premium:
+				premium_count = mini(count, maxi(0, stock[premium] - g.production.reserve[premium]))
+				stock[premium] -= premium_count
+				if premium_count:
+					result.spent[premium] = result.spent.get(premium, 0) + premium_count
+			var basic_count = mini(count - premium_count, maxi(0, stock[favor] - g.production.reserve[favor]))
+			stock[favor] -= basic_count
+			if basic_count:
+				result.spent[favor] = result.spent.get(favor, 0) + basic_count
+			supplied = basic_count + premium_count
+		var preference = roundi((12.0 * supplied + 4.0 * premium_count) / count)
+		var choices = premium + "/" + favor if premium else favor
 		var target = clampi(BASE[kind] + food + warmth + cooked + housing + work + weather + preference, 0, 100)
 		var next = values[kind]
 		var streak = low_months[kind]
@@ -94,7 +104,7 @@ func evaluate(g, stock, needs, calendar, possible):
 		result.low_months[kind] = streak
 		result.groups.append({"kind": kind, "count": count, "now": values[kind], "next": next, "target": target if possible else values[kind],
 			"food": food if possible else 0, "warmth": warmth if possible else 0, "cooked": cooked, "housing": housing, "work": work,
-			"weather": weather, "favor": favor, "supplied": supplied, "preference": preference, "streak": streak, "departing": departing})
+			"weather": weather, "favor": choices, "supplied": supplied, "premium": premium_count, "preference": preference, "streak": streak, "departing": departing})
 	if possible:
 		result.goodwill += result.gain
 		while result.goodwill >= threshold(result.points) and g.orders.completed.size() + result.points < g.orders.goal:

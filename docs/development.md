@@ -14,7 +14,7 @@
 | 资源格配对、储量扣减、废卡堆、补抽、合成扣料、帮工 | [monthly_cards.gd](../game/monthly_cards.gd) | [棋盘交互](../ui/main.gd) |
 | 小妖派遣、床位、招募、月结 | [village.gd](../game/village.gd) | [棋盘与岗位](../ui/main.gd) |
 | 建筑分类、造价、随机卡售价、等级效果 | [buildings.gd](../data/buildings.gd) | [建筑图鉴](../ui/catalog.gd) · [管理与拆除](../ui/management.gd) |
-| 配方星级、原料、生产预览与结算 | [recipes.gd](../data/recipes.gd) · [production.gd](../game/production.gd) | [配方、库存与口粮](../ui/production_panel.gd) |
+| 配方星级、原料分组和优先级、生产预览与结算 | [recipes.gd](../data/recipes.gd) · [production.gd](../game/production.gd) | [配方、库存与口粮](../ui/production_panel.gd) |
 | 士气、民心、偏好物资与离村 | [morale.gd](../game/morale.gd) · [village.gd](../game/village.gd) | [士气面板](../ui/production_panel.gd) |
 | 任务池、进度、交付与通关 | [任务配置](../data/orders.gd) · [任务结算](../game/orders.gd) | [任务卡](../ui/orders_panel.gd) |
 | 大王能力、胜场和本机存档 | [king_profile.gd](../game/king_profile.gd) | [能力面板](../ui/orders_panel.gd) |
@@ -43,17 +43,19 @@
 
 ```sh
 godot --headless --quit-after 6
+godot --headless --script tests/food.gd
 godot --headless --script tests/morale.gd
 godot --headless --script tests/cards.gd
 godot --headless --script tests/orders.gd
 ```
 
-[卡牌专项测试](../tests/cards.gd) 覆盖开局发牌、两区放牌、资源关联、跨类型换位、民生建筑效果与结算顺序、错误落点、库存扣费和退料、岗位指派、特殊产出、跨月保留、末批截断、停工恢复、补抽保底、多点同时耗尽及牌堆抽空。通关测试使用 100 个地图种子，检查每局能否凑足五点通关进度。卡牌局启用士气，旧预建村庄模式保留原经济规则，便于回归比较。
+[卡牌专项测试](../tests/cards.gd) 覆盖开局发牌、两区放牌、资源关联、跨类型换位、民生建筑效果与结算顺序、错误落点、库存扣费和退料、岗位指派、特殊产出、跨月保留、末批截断、停工恢复、补抽保底、多点同时耗尽及牌堆抽空。通关测试使用 100 个地图种子，检查每局能否凑足五点通关进度。卡牌局启用士气，旧预建村庄模式保留原始地图、任务与商人牌池，便于基线回归；新配方仍可用单元测试验证。
 
 ### 按模块验证
 
 | 测试脚本 | 验证内容 |
 |---|---|
+| [food.gd](../tests/food.gd) | 新地图与有限储量、原料组合及优先级、保留量、完整食品产业、士气消费、市场分页与 UI |
 | [morale.gd](../tests/morale.gd) | 士气加减产、结算纯试算、偏好库存保护、离村编号清理、民心与混合通关、局外胜场及界面 |
 | [orders.gd](../tests/orders.gd) | 任务抽选、改接、连续月份、交付扣费、胜场存档与跨局能力 |
 | [play.gd](../tests/play.gd) | 村庄基础操作、生产与任务流程 |
@@ -74,8 +76,10 @@ godot --headless --script tests/orders.gd
 
 ```bash
 (
-  for suite in morale cards orders play production buildings catalog terrain trade basic seasons weather alert battle; do
+  for suite in food morale cards orders play production buildings catalog terrain trade basic seasons weather alert battle; do
     godot --headless --script "tests/${suite}.gd" || exit 1
   done
 )
 ```
+
+正式卡牌局资源表扩充为 22 种库存物资、18 种地形和 26 种建筑。新增食品物资放在库存资源表索引 15 之后，UI 使用独立食品页，商路货物和建造卡分页。`Recipes.variants()` 生成固定投入和每组可选材料的笛卡尔积；`Production.inspect_batch()` 逐组合检查并返回唯一实际扣料成本，`plan.preferred` 保留每个配方组的优先素材。原先的 `Recipes.inputs()` 返回默认首选组合供测试和基础数值查询，完整替代条件由 `Recipes.label()` 展示。

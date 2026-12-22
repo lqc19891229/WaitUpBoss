@@ -37,7 +37,7 @@ func test_deal():
 				if order.type in ["生产", "交付"]:
 					for key in order.goals:
 						check(key in g.stock, "resource exists")
-	check(seen.size() == 15, "all variants appear")
+	check(seen.size() == 18, "all variants appear")
 
 
 func test_progress():

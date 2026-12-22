@@ -80,7 +80,7 @@ func test_board():
 	check(g.upgrade(9) and g.pop_limit() == 10, "upgrade housing")
 	g.add_unit(5)
 	g.move_unit(4, 1)
-	check(g.worker_bonus(1) == 1 and g.specialty(5) == "果园 · 野果 +1", "squirrel orchard bonus")
+	check(g.worker_bonus(1) == 1 and g.specialty(5).begins_with("果园 · 野果 +1") and "采菇棚" in g.specialty(5), "squirrel orchard bonus")
 	g.stock["木材"] = 350
 	g.move_unit(4, -1)
 	check(4 in g.hand and g.stock["木材"] == 350, "recall with large stocks")

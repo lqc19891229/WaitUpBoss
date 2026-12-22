@@ -167,7 +167,7 @@ func test_heat_and_clinic():
 
 func test_materials():
 	var g = Fixture.village()
-	check(g.stock.size() == 15 and g.build(3, "采石场"), "new mountain")
+	check(g.stock.size() == 22 and g.build(3, "采石场"), "new mountain")
 	g.move_unit(0, 0)
 	g.move_unit(1, 3)
 	g.stock["熟食"] = 8
@@ -302,6 +302,7 @@ func test_fallback():
 	p.plans[13].paused = false
 	p.toggle(13, "精炊饭")
 	p.toggle(13, "灵草饭")
+	p.toggle(13, "百味鲜锅")
 	check(g.simulate().details[13].status == "全部禁用", "none enabled")
 	p.pin(13, "炭烤山果")
 	g.end_turn()
@@ -519,7 +520,7 @@ func test_industry_panel():
 	ui.click(ui.tile(14).get_center())
 	ui.click(ui.catalog.tab_rect(1).get_center())
 	await redraw(ui)
-	check(ui.choices.size() == 7, "learned workshops offered")
+	check(ui.choices.size() == 10, "held workshops offered")
 	for j in ui.choices.size():
 		var rect = ui.choice_rect(j)
 		check(Rect2(125, 68, 1350, 763).encloses(rect), "workshop within dialog")

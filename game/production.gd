@@ -7,8 +7,8 @@ var reserve = {}
 var targets = {}
 var plans = []
 
-const FOODS = ["熟食", "野果", "粮食"]
-var edible = {"熟食": true, "野果": true, "粮食": true}
+const FOODS = ["熟食", "野果", "粮食", "蘑菇", "糕点", "腌货"]
+var edible = {"熟食": true, "野果": true, "粮食": true, "蘑菇": true, "糕点": true, "腌货": true}
 var protect_meals = true
 # 开工前检查库存，独立于配方扣款后的最低保留量。
 var stop_below = {"粮食": 0, "木材": 0}
@@ -32,7 +32,8 @@ static func new_plan(b):
 		"disabled": Recipes.OPTIONAL.get(b, []).duplicate(),
 		"fixed": "",
 		"paused": false,
-		"limits": {}
+		"limits": {},
+		"preferred": {}
 	}
 
 
@@ -95,31 +96,39 @@ func at_target(stock, product, local_limit = 0):
 
 
 # 纯计算。只以传入的临时库存为准，试算失败不会预扣任何材料。
-func inspect_batch(stock, key, tier, bonus, limit, mouths, sharing, wood_floor):
-	var r = Recipes.BOOK[key]
-	var product = r.product
-	var cost = Recipes.inputs(key, tier)
+func inspect_batch(stock, key, tier, bonus, limit, mouths, sharing, wood_floor, preferred = []):
+	var product = Recipes.BOOK[key].product
 	if product == "酒水" and stock["粮食"] < stop_below["粮食"]:
 		return {"reason": "粮食低于%d" % stop_below["粮食"]}
-	if cost and stock["木材"] < stop_below["木材"]:
-		return {"reason": "木材低于%d" % stop_below["木材"]}
 	var amount = Recipes.amount(key, tier, bonus)
-	if cost:
-		amount = maxi(1, amount - penalty)
 	if at_target(stock, product, limit):
 		return {"reason": "已达目标"}
-	for k in cost:
-		if stock[k] < cost[k]:
-			return {"reason": "缺%d%s" % [cost[k] - stock[k], k]}
-		if k == "木材" and stock[k] - cost[k] < wood_floor:
-			return {"reason": "为伐木场留木"}
-		if stock[k] - cost[k] < reserve[k]:
-			return {"reason": "保留" + k}
-	if product == "酒水" and protect_meals:
-		var available = meal_count(stock, {}, sharing)
-		if meal_count(stock, cost, sharing) < mini(available, mouths):
-			return {"reason": "优先留饭"}
-	return {"reason": "", "amount": amount, "cost": cost}
+	var first_reason = ""
+	for cost in Recipes.variants(key, tier, preferred):
+		var reason = ""
+		if cost and stock["木材"] < stop_below["木材"]:
+			reason = "木材低于%d" % stop_below["木材"]
+		if not reason:
+			for k in cost:
+				if stock[k] < cost[k]:
+					reason = "缺%d%s" % [cost[k] - stock[k], k]
+				elif k == "木材" and stock[k] - cost[k] < wood_floor:
+					reason = "为伐木场留木"
+				elif stock[k] - cost[k] < reserve[k]:
+					reason = "保留" + k
+				if reason:
+					break
+		if not reason and product in ["酒水", "面粉", "糕点", "腌货"] and protect_meals:
+			var after = meal_count(stock, cost, sharing)
+			if edible.get(product, false):
+				after += maxi(1, amount - penalty)
+			if after < mini(meal_count(stock, {}, sharing), mouths):
+				reason = "优先留饭"
+		if not reason:
+			return {"reason": "", "amount": maxi(1, amount - penalty) if cost else amount, "cost": cost}
+		if not first_reason or reason == "优先留饭":
+			first_reason = reason
+	return {"reason": first_reason}
 
 
 func apply_batch(stock, key, batch):
@@ -141,7 +150,7 @@ func plan_step(stock, i, tier, bonus, staffed, mouths, weather, sharing, wood_fl
 	for key in plan.order:
 		var product = Recipes.BOOK[key].product
 		var adjustment = bonus + Recipes.weather_bonus(key, weather)
-		var batch = inspect_batch(stock, key, tier, adjustment, plan.limits.get(product, 0), mouths, sharing, wood_floor)
+		var batch = inspect_batch(stock, key, tier, adjustment, plan.limits.get(product, 0), mouths, sharing, wood_floor, plan.preferred.get(key, []))
 		var blocked = batch.reason
 		if key in plan.disabled:
 			blocked = "已禁用"

@@ -33,7 +33,7 @@ func deal(g):
 		hand.assign(resource_cards)
 		hand.append({})
 		var food = "肥沃土地" if g.kinds[1] == 1 else "野果丛"
-		for land in g.Terrain.reserve_deck(g.map_seed, food):
+		for land in g.Terrain.reserve_deck(g.map_seed, food, g.card_mode):
 			resource_deck.append(new_resource(g, land))
 	var rng = RandomNumberGenerator.new()
 	rng.seed = hash(["monthly_helper", g.map_seed, g.turns])

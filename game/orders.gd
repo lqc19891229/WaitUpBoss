@@ -1,6 +1,7 @@
 extends RefCounted
 
-const STAGES = preload("res://data/orders.gd").STAGES
+const Config = preload("res://data/orders.gd")
+const STAGES = Config.STAGES
 var goal = STAGES.size()
 var offers = []
 var completed = []
@@ -9,13 +10,21 @@ var progress = {}
 var building_rewards = []
 
 
-func _init(map_seed):
+func _init(map_seed, expanded = true):
 	var rng = RandomNumberGenerator.new()
 	rng.seed = hash(["orders", map_seed])
-	for stage in STAGES:
-		offers.append([stage[0], stage[rng.randi_range(1, stage.size() - 1)]])
+	for i in STAGES.size():
+		var stage = STAGES[i]
+		var choices = stage.slice(1)
+		if expanded and i in Config.FOOD_STAGES:
+			choices.append(Config.FOOD_STAGES[i])
+		offers.append([stage[0], choices[rng.randi_range(0, choices.size() - 1)]])
 	# 每个非终局阶段奖励一张随机建筑卡；固定种子防止改接任务刷卡。
-	var pool = preload("res://data/buildings.gd").RANDOM_PRICES.keys()
+	var buildings = preload("res://data/buildings.gd")
+	var pool = buildings.RANDOM_PRICES.keys()
+	if not expanded:
+		for b in buildings.FOOD_RANDOM:
+			pool.erase(b)
 	for i in goal - 1:
 		building_rewards.append(pool.pop_at(rng.randi_range(0, pool.size() - 1)))
 

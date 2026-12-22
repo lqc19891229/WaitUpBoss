@@ -281,10 +281,10 @@ func test_zones():
 	for b in g.Buildings.RANDOM_PRICES:
 		d.grant_random(b, 2)
 	for i in range(d.SITE_COUNT, g.BOARD_SIZE):
-		check(g.options_at(i).size() == 19, "all building types at any position")
+		check(g.options_at(i).size() == 22, "all compatible building types at any position")
 		for category in g.OPTIONS:
 			for b in category:
-				check(d.can_place(g, b, i), "valid placement %d %s" % [i, b])
+				check(d.can_place(g, b, i) == (b in g.options_at(i)), "compatible placement %d %s" % [i, b])
 	check(build_card(g, "简易厨房", 4) and build_card(g, "稻田", 17), "kitchen before field")
 	g.stock["粮食"] = 0
 	g.move_unit(0, 4)

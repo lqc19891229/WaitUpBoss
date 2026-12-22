@@ -15,6 +15,9 @@ const YIELDS = {
 	"制药": [2, 3, 4], "杂粮饭": [6, 7, 7], "土酿": [2, 3, 3],
 	"陈年米酒": [4, 5, 6], "陈年果酒": [4, 5, 6],
 	"米酒": [2, 3, 3], "果酒": [2, 3, 3], "灵草酒": [3, 4, 5],
+	"采菇": [3, 4, 5], "狩猎": [3, 4, 5], "捕鱼": [3, 4, 5], "晒盐": [2, 3, 4],
+	"山野炖煮": [6, 7, 8], "百味鲜锅": [6, 8, 10], "磨粉": [3, 4, 5], "面糊": [6, 7, 8],
+	"精制糕点": [4, 5, 6], "粗制糕点": [3, 4, 5], "坛腌": [4, 5, 6],
 }
 var failures = 0
 var checks = 0
@@ -51,7 +54,7 @@ func test_production():
 			if row == 0:
 				g.terrain[i] = Fixture.normal_site(b)
 			check(g.build(i, b), b + " build")
-			g.move_unit(1 if b == "伐木场" else 0, i)
+			g.move_unit(1 if b in ["伐木场", "狩猎场"] else 0, i)
 
 			for tier in 3:
 				if tier > 0:
@@ -68,11 +71,7 @@ func test_production():
 					if plan.fixed != key:
 						g.production.pin(i, key)
 					var r = Village.Recipes.BOOK[key]
-					var inputs = r.inputs.duplicate()
-					if r.has("material"):
-						inputs[r.material] = [0, 4, 3, 2][r.stars]
-					if tier == 2 and key in ["炊饭", "烤山果", "米酒", "果酒"]:
-						inputs["粮食" if key in ["炊饭", "米酒"] else "野果"] = 3 if key in ["炊饭", "烤山果"] else 2
+					var inputs = Village.Recipes.inputs(key, tier)
 					for resource in g.stock:
 						g.stock[resource] = inputs.get(resource, 0)
 					# 在无季节修正的月份检查配方表的基础值。
@@ -183,7 +182,7 @@ func test_board(ui, row, b):
 		g.terrain[i] = Fixture.normal_site(b)
 		g.terrain[dest] = {
 			"伐木场": "原始森林", "采石场": "矿山", "果园": "花谷", "稻田": "河谷", "采药棚": "河谷", "采泥场": "河谷"
-		}[b]
+		}.get(b, Fixture.normal_site(b))
 	supply(g)
 	ui.click(ui.tile(i).get_center())
 	choose(ui, b)

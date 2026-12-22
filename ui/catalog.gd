@@ -5,6 +5,8 @@ const Recipes = preload("res://data/recipes.gd")
 const ENTRY = Rect2(151, 65, 111, 32)
 const CRAFT = Rect2(901, 748, 312, 49)
 const GUIDE = Rect2(1206, 155, 236, 53)
+const PREV = Rect2(1090, 664, 102, 42)
+const NEXT = Rect2(1338, 664, 102, 42)
 const CLOSE = Rect2(1230, 748, 210, 49)
 const GROUPS = ["基础建筑", "持有随机卡", "未持有随机卡"]
 const JADE = "93e0be"
@@ -13,6 +15,8 @@ var section = 0
 var origin = -1
 var region = 0
 var selected = ""
+var page = 0
+const PAGE_SIZE = 10
 
 
 func button(ui, r, title, active = false):
@@ -26,15 +30,17 @@ func tab_rect(index):
 
 
 func card(index):
-	return Rect2(161 + (index % 5) * 258, 231 + (index / 5) * 208, 246, 192)
+	var j = index % PAGE_SIZE
+	return Rect2(161 + (j % 5) * 258, 231 + (j / 5) * 208, 246, 192)
 
 
 func item(index):
-	return Rect2(161, 221 + index * 56, 315, 50)
+	return Rect2(161, 221 + index * 40, 315, 36)
 
 
 func tab(ui, index):
 	section = index
+	page = 0
 	ui.choices = []
 	for b in ui.game.options_at(ui.plot):
 		if Buildings.group(b, ui.game.cards) == section:
@@ -80,10 +86,12 @@ func click(ui, p):
 		for j in Buildings.OPTIONS[region].size():
 			if item(j).has_point(p):
 				selected = Buildings.OPTIONS[region][j]
+	elif ui.choices.size() > PAGE_SIZE and (PREV.has_point(p) or NEXT.has_point(p)):
+		page = clampi(page + (-1 if PREV.has_point(p) else 1), 0, (ui.choices.size() - 1) / PAGE_SIZE)
 	elif GUIDE.has_point(p):
 		open(ui, ui.plot, ui.choices.front() if ui.choices else "")
 	else:
-		for j in ui.choices.size():
+		for j in range(page * PAGE_SIZE, mini(ui.choices.size(), (page + 1) * PAGE_SIZE)):
 			if card(j).has_point(p):
 				ui.pick(j)
 				return
@@ -118,7 +126,7 @@ func draw_build(ui):
 		if counts[2] and section == 1:
 			empty = "没有可用的随机建筑卡。完成大王任务或向商人购买。"
 		ui.mid(170, 410, 1260, empty, 23, ui.MUTE)
-	for j in ui.choices.size():
+	for j in range(page * PAGE_SIZE, mini(ui.choices.size(), (page + 1) * PAGE_SIZE)):
 		var b = ui.choices[j]
 		var r = card(j)
 		var x = r.position.x
@@ -170,7 +178,11 @@ func draw_build(ui):
 		hint = "随机建筑卡来自任务奖励和商人。点击本次有售的卡进入商路。"
 	if g.card_mode and not current and section != 2:
 		hint = "支付建材，将待建牌放入建筑区。随机卡每张限建一次，取消准备可退回卡及建材。"
-	ui.txt(163, 694, 1260, hint, 19, ui.MUTE)
+	ui.txt(163, 694, 900 if ui.choices.size() > PAGE_SIZE else 1260, hint, 19, ui.MUTE)
+	if ui.choices.size() > PAGE_SIZE:
+		button(ui, PREV, "上一页")
+		button(ui, NEXT, "下一页")
+		ui.mid(1193, 685, 145, "%d / %d" % [page + 1, ceili(float(ui.choices.size()) / PAGE_SIZE)], 18, ui.MUTE)
 	var impact = "保留住户，重置为一级和默认配方，原建筑不返还材料。" if current else ""
 	if not g.alert.besieged():
 		impact += "改建不增加警戒" if current else "新建建筑，天界警戒 +1"
@@ -183,7 +195,7 @@ func draw_guide(ui):
 	var g = ui.game
 	var b = selected
 	ui.txt(161, 111, 495, "建筑图鉴", 30, ui.GOLD, HORIZONTAL_ALIGNMENT_LEFT, true)
-	ui.mid(713, 111, 715, "基础建筑 10 种   ·   随机建筑 9 种   ·   卡包 %d 张" % g.cards.random_total(), 20)
+	ui.mid(713, 111, 715, "基础建筑 %d 种   ·   随机建筑 %d 种   ·   卡包 %d 张" % [Buildings.OPTIONS[0].size() + Buildings.OPTIONS[1].size() + Buildings.OPTIONS[2].size() - Buildings.RANDOM_PRICES.size(), Buildings.RANDOM_PRICES.size(), g.cards.random_total()], 20)
 	for j in Buildings.ROWS.size():
 		button(ui, tab_rect(j), "%s   ·   %d" % [Buildings.ROWS[j][0], Buildings.OPTIONS[j].size()], region == j)
 	for j in Buildings.OPTIONS[region].size():

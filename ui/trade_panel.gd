@@ -7,6 +7,8 @@ const JADE = "8fe2bb"
 const CORAL = "ffae87"
 
 var controls = {}
+const PAGE_SIZE = 14
+var goods_page = 0
 var buying = true
 var selected = ""
 var quantity = 1
@@ -23,6 +25,7 @@ func open(ui, plot = -1, building = ""):
 	notice = ""
 	var market = ui.game.trade
 	buying = true
+	goods_page = 0
 	selected = market.goods.keys()[0]
 	quantity = 1
 	if building:
@@ -106,7 +109,13 @@ func draw_goods(ui, m):
 	button(ui, ["side", true], Rect2(163, 196, 155, 46), "买入物资", buying)
 	button(ui, ["side", false], Rect2(330, 196, 155, 46), "卖出物资", not buying)
 	var items = m.goods.keys() if buying else Trade.VALUE.keys()
-	ui.txt(508, 220, 345, "单价按铜钱计  ·  选中物资查看总价", 16, ui.MUTE)
+	if items.size() > PAGE_SIZE:
+		button(ui, ["goods_page", -1], Rect2(508, 196, 92, 46), "上一页", false, goods_page > 0)
+		button(ui, ["goods_page", 1], Rect2(767, 196, 92, 46), "下一页", false, (goods_page + 1) * PAGE_SIZE < items.size())
+		ui.mid(601, 220, 165, "%d / %d 页" % [goods_page + 1, ceili(float(items.size()) / PAGE_SIZE)], 18, ui.MUTE)
+	else:
+		ui.txt(508, 220, 345, "单价按铜钱计  ·  选中物资查看总价", 16, ui.MUTE)
+	items = items.slice(goods_page * PAGE_SIZE, (goods_page + 1) * PAGE_SIZE)
 	for j in items.size():
 		var key = items[j]
 		var x = 163 + (j % 2) * 355
@@ -219,12 +228,16 @@ func execute(ui, action):
 		"side":
 			buying = action[1]
 			selected = m.goods.keys()[0] if buying else Trade.MERCHANTS[m.merchant].wants[0]
+			goods_page = 0 if buying else Trade.VALUE.keys().find(selected) / PAGE_SIZE
 			quantity = 1
 		"item", "wanted":
 			if action[0] == "wanted":
 				buying = false
+				goods_page = Trade.VALUE.keys().find(action[1]) / PAGE_SIZE
 			selected = action[1]
 			quantity = 1
+		"goods_page":
+			goods_page = clampi(goods_page + action[1], 0, (Trade.VALUE.size() - 1) / PAGE_SIZE)
 		"qty":
 			quantity = clampi(quantity + action[1], 1, maxi(1, m.maximum(g, selected, buying)))
 		"max":

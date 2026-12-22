@@ -9,7 +9,8 @@ const CARD_PRICES = Buildings.RANDOM_PRICES
 const VALUE = {
 	"木材": 1, "石材": 1, "野果": 1, "粮食": 1, "黏土": 1,
 	"灵草": 2, "熟食": 2, "木板": 2, "石砖": 2, "木炭": 2,
-	"木桶": 3, "酒水": 3, "陶器": 3, "药品": 4
+	"木桶": 3, "酒水": 3, "陶器": 3, "药品": 4,
+	"蘑菇": 1, "兽肉": 2, "鱼": 2, "盐": 2, "面粉": 2, "糕点": 4, "腌货": 4
 }
 const MERCHANTS = {
 	"山下货郎": {
@@ -31,6 +32,14 @@ const MERCHANTS = {
 	"窑主": {
 		"wants": ["黏土", "石材", "石砖"],
 		"goods": {"黏土": 8, "陶器": 5, "木炭": 5, "石砖": 4, "木板": 4}
+	},
+	"山珍商": {
+		"wants": ["蘑菇", "兽肉", "腌货"],
+		"goods": {"蘑菇": 8, "兽肉": 6, "鱼": 6, "盐": 6, "腌货": 4}
+	},
+	"粮点商": {
+		"wants": ["面粉", "糕点", "野果"],
+		"goods": {"粮食": 8, "面粉": 6, "糕点": 5, "盐": 4, "野果": 6}
 	}
 }
 
@@ -46,14 +55,22 @@ var money = 0
 var offers = []
 
 
-func _init(map_seed):
+func _init(map_seed, expanded = true):
 	var rng = RandomNumberGenerator.new()
 	rng.seed = hash(["market", map_seed])
-	route = MERCHANTS.keys()
+	route = MERCHANTS.keys() if expanded else MERCHANTS.keys().slice(0, 5)
 	shuffle_with(route, rng)
+	if expanded and "山珍商" not in route.slice(0, 3) and "粮点商" not in route.slice(0, 3):
+		var food_index = mini(route.find("山珍商"), route.find("粮点商"))
+		var swap = route[2]
+		route[2] = route[food_index]
+		route[food_index] = swap
 	# 打乱本局的随机建筑池。首访至少一张可负担的加工建筑卡。
 	var starter = ["锯木坊", "石匠坊"][rng.randi_range(0, 1)]
 	deck = CARD_PRICES.keys()
+	if not expanded:
+		for b in Buildings.FOOD_RANDOM:
+			deck.erase(b)
 	deck.erase(starter)
 	shuffle_with(deck, rng)
 	deck.push_front(starter)

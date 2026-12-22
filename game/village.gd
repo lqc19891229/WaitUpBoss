@@ -23,7 +23,8 @@ const FOOD = 5
 const RESOURCES = [
 	"木材", "石材", "木板", "石砖", "木桶", "灵草",
 	"野果", "粮食", "熟食", "酒水",
-	"黏土", "陶器", "木炭", "药品", "铜钱"
+	"黏土", "陶器", "木炭", "药品", "铜钱",
+	"蘑菇", "兽肉", "鱼", "盐", "面粉", "糕点", "腌货"
 ]
 const ROWS = Buildings.ROWS
 const OPTIONS = Buildings.OPTIONS
@@ -37,6 +38,7 @@ const Profile = preload("res://game/king_profile.gd")
 const VOICE = ["小的们，选一道任务吧！", "有了根基，先顾好口粮。", "该为村子添砖加瓦了。", "好！让村子更兴旺些。", "只剩最后一道任务了！", "哈哈哈，本王回来了！"]
 const YAO = ["野猪妖", "兔子精", "狸猫妖", "狐狸精", "黑熊精", "松鼠妖", "小鼠精", "白蛇精"]
 const FUR = ["bd795b", "f5e4ce", "bb7f49", "ec7945", "765347", "d4914c", "93abb8", "85cca0"]
+const FOOD_SPECIALTY = {"采菇棚": 5, "狩猎场": 0, "渔场": 2, "晒盐场": 4, "磨坊": 1, "糕饼坊": 6, "腌制坊": 7}
 const JOB = ["伐木场", "稻田", "酿酒坊", "简易工坊", "采石场", "果园", "简易厨房", "采药棚"]
 const HELPERS = Buildings.HELPERS
 const BONUS = Buildings.BONUS
@@ -77,8 +79,8 @@ func _init(seed_value = null, use_card_board = false, king_profile = null):
 	profile = king_profile if king_profile != null else Profile.new()
 	card_mode = use_card_board
 	map_seed = randi() if seed_value == null else seed_value
-	orders = Orders.new(map_seed)
-	var landscape = Terrain.generate(map_seed)
+	orders = Orders.new(map_seed, card_mode)
+	var landscape = Terrain.generate(map_seed, card_mode)
 	terrain = landscape.sites
 	var opening = {}
 	var food = Terrain.SITES[landscape.food].options[0]
@@ -103,7 +105,7 @@ func _init(seed_value = null, use_card_board = false, king_profile = null):
 		stock["野果"] = 1
 	stock["铜钱"] = Trade.START_MONEY
 	profile.apply(stock)
-	trade = Trade.new(map_seed)
+	trade = Trade.new(map_seed, card_mode)
 	for i in BOARD_SIZE:
 		buildings.append(opening.get(i, ""))
 		tiers.append(0)
@@ -294,12 +296,15 @@ func job_row(kind):
 func specialty(kind):
 	var job = JOB[kind]
 	if kind == 6:
-		return "两种厨房 +1  /  食堂 +1"
+		return "两种厨房、糕饼坊 +1 / 食堂 +1"
 	var products = Recipes.products(Recipes.BUILDINGS[job])
 	var label = job + " · " + (products[0] if products.size() == 1 else "产量") + " +1"
 	for b in HELPERS:
 		if HELPERS[b] == kind:
 			return label + "  /  " + b
+	for b in FOOD_SPECIALTY:
+		if FOOD_SPECIALTY[b] == kind:
+			label += "  /  " + b + " +1"
 	return label
 
 
@@ -322,7 +327,7 @@ func worker_bonus(i):
 	if kind < 0:
 		return 0
 	if b in Recipes.BUILDINGS:
-		return int(JOB[kind] == b or (kind == 6 and b == "大厨房"))
+		return int(JOB[kind] == b or (kind == 6 and b == "大厨房") or FOOD_SPECIALTY.get(b, -1) == kind)
 	return BONUS[b] if HELPERS[b] == kind else 0
 
 

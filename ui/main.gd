@@ -17,6 +17,7 @@ const PAGE_LEFT = Rect2(1300, 692, 64, 48)
 const PAGE_RIGHT = Rect2(1465, 692, 64, 48)
 const PAGE_SIZE = 8
 const INVENTORY = Rect2(36, 65, 108, 32)
+const FOOD_ENTRY = Rect2(1004, 154, 188, 35)
 const MORALE_ENTRY = Rect2(1004, 633, 188, 42)
 var monthly = preload("res://ui/monthly_hand.gd").new()
 var catalog = preload("res://ui/catalog.gd").new()
@@ -108,6 +109,7 @@ func show_panel(kind, i = -1):
 	plot = i
 	panel.controls.clear()
 	panel.industry_page = false
+	panel.food_page = false
 
 
 func start_move(i):
@@ -388,7 +390,7 @@ func click(p):
 		elif CANCEL.has_point(p):
 			dismiss()
 		return
-	if dialog in ["production", "inventory", "upkeep", "calendar", "morale"]:
+	if dialog in ["production", "inventory", "upkeep", "calendar", "morale", "ingredients"]:
 		panel.click(self, p)
 		return
 	if dialog == "demolish":
@@ -426,6 +428,10 @@ func click(p):
 	if RESET.has_point(p) or (game.finished() and END_TURN.has_point(p)):
 		clear_selection()
 		dialog = "reset"
+		return
+	if game.card_mode and FOOD_ENTRY.has_point(p):
+		show_panel("inventory")
+		panel.food_page = true
 		return
 	if game.card_mode and MORALE_ENTRY.has_point(p):
 		show_panel("morale")
@@ -595,7 +601,7 @@ func _draw():
 	box(catalog.ENTRY, "43655a" if hovered(catalog.ENTRY) else "244b49", 7, "537a6a")
 	mid(151, 81, 111, "建筑图鉴  ›", 16, GOLD)
 	draw_calendar(preview.calendar)
-	for k in Village.RESOURCES.size():
+	for k in 15:
 		var key = Village.RESOURCES[k]
 		var x = 280 + (k % 5) * 183
 		var y = 19 + (k / 5) * 34
@@ -632,7 +638,7 @@ func _draw():
 		watch.draw(self)
 	elif dialog in ["last_month", "defeat"]:
 		draw_calamity(preview)
-	elif dialog in ["production", "inventory", "upkeep", "calendar", "morale"]:
+	elif dialog in ["production", "inventory", "upkeep", "calendar", "morale", "ingredients"]:
 		panel.draw(self)
 	elif dialog == "manage":
 		management.draw(self)
@@ -716,7 +722,9 @@ func draw_grid(preview):
 		var hint = "采集、民生、加工建筑共用空格   ·   先采集，再按格号加工"
 		if dialog == "source":
 			hint = "更换资源   ·   点击左侧高亮的资源点，右键取消"
-		txt(475, 173, 716, hint, 16, MUTE, HORIZONTAL_ALIGNMENT_RIGHT)
+		txt(475, 173, 514, hint, 16, MUTE, HORIZONTAL_ALIGNMENT_RIGHT)
+		box(FOOD_ENTRY, "345c54" if hovered(FOOD_ENTRY) else "213e3e", 7, "54776a")
+		mid(FOOD_ENTRY.position.x, FOOD_ENTRY.get_center().y, FOOD_ENTRY.size.x, "食品库存  ›", 17, GOLD, true)
 		for slot in start:
 			draw_source(slot, preview)
 	for i in range(start, game.BOARD_SIZE):

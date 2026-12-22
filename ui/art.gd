@@ -104,6 +104,38 @@ func portrait(x, y, id, r):
 
 func symbol(x, y, resource):
 	match resource:
+		"蘑菇":
+			box(Rect2(x-4,y-1,8,14), "f4ded0", 3)
+			dot(x,y-3,12,"c16e52")
+			box(Rect2(x-13,y-3,26,5), "d99069", 3)
+			for d in [-6, 5]:
+				dot(x+d,y-7,3,"f6e4b2")
+		"兽肉":
+			dot(x-4,y-1,12,"ba5845")
+			dot(x-5,y-3,7,"ed9b7b")
+			line(x+3,y+3,x+13,y+11,"f7e2c6",6)
+			dot(x+12,y+12,4,"f7e2c6")
+		"鱼":
+			poly(x,y,[-15,0,-7,-9,5,-7,11,0,5,7,-7,9],"7fc4cf")
+			poly(x,y,[9,0,16,-8,16,8],"5399aa")
+			dot(x-8,y-1,2,"13343b")
+		"盐":
+			poly(x,y,[-13,9,0,-12,13,9],"e4eef0")
+			for d in [-7, 0, 7]:
+				dot(x+d,y+4,3,"abc6cf")
+		"面粉":
+			box(Rect2(x-11,y-9,22,23),"e1caa0",6,"996f48",2)
+			line(x-8,y-8,x+8,y-8,"af8251",3)
+			dot(x,y+2,6,"fff1ce")
+		"糕点":
+			box(Rect2(x-14,y-7,28,20),"ce9852",5,"9e693c",2)
+			box(Rect2(x-13,y-9,26,9),"ffe1a1",4)
+			dot(x,y-5,4,"bd4e40")
+		"腌货":
+			box(Rect2(x-10,y-12,20,25),"cd8a57",6,"7b503a",2)
+			line(x-12,y-10,x+12,y-10,"ecbd81",4)
+			box(Rect2(x-6,y-3,12,9),"f3dcaa",2)
+			line(x-4,y+1,x+4,y+1,"b26c4d",2)
 		"铜钱":
 			dot(x, y, 13, "a46431")
 			dot(x, y - 1, 12, "ffcf67")
@@ -303,6 +335,10 @@ func tower(x, y, level, stage):
 func landscape_icon(x, y, terrain):
 	dot(x, y, 28, "132f33")
 	match terrain:
+		"菌林", "野兽栖息地", "溪流", "盐泉":
+			var product = {"菌林":"蘑菇", "野兽栖息地":"兽肉", "溪流":"鱼", "盐泉":"盐"}[terrain]
+			symbol(x-10,y+6,product)
+			symbol(x+10,y-6,product)
 		"松树林", "原始森林":
 			for k in [-1, 1, 0]:
 				var u = x + k * 13

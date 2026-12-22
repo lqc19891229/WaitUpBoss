@@ -16,7 +16,7 @@ static func village():
 
 
 static func normal_site(b):
-	for land in Village.Terrain.NORMAL:
+	for land in Village.Terrain.NORMAL + Village.Terrain.FOOD_SITES:
 		if b in Village.Terrain.SITES[land].options:
 			return land
 	return ""

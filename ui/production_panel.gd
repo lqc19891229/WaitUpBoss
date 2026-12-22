@@ -10,6 +10,8 @@ const CREAM = "fff1ce"
 # 画按钮时登记同一个矩形用于命中测试，不保留界面节点引用。
 var controls = {}
 var industry_page = false
+var food_page = false
+var recipe_key = ""
 
 
 func button(ui, rect, label, action, on = false):
@@ -48,6 +50,8 @@ func draw(ui):
 		upkeep(ui)
 	elif ui.dialog == "morale":
 		morale_panel(ui)
+	elif ui.dialog == "ingredients":
+		ingredients(ui)
 	else:
 		workshop(ui)
 	ui.line(248, 731, 1352, 731, "47655e")
@@ -125,14 +129,15 @@ func inventory(ui):
 	var g = ui.game
 	var prod = g.production
 	var simulation = g.simulate()
-	ui.txt(257, 116, 650, "全村库存  /  生产管理", 31, GOLD, HORIZONTAL_ALIGNMENT_LEFT, true)
+	ui.txt(257, 116, 405, "全村库存  /  生产管理", 31, GOLD, HORIZONTAL_ALIGNMENT_LEFT, true)
 	button(ui, Rect2(1076, 94, 266, 44), "口粮与篝火  ›", ["upkeep"], true)
-	button(ui, Rect2(683, 94, 175, 44), "常用物资", ["stock_tab", false], not industry_page)
-	button(ui, Rect2(868, 94, 185, 44), "产业与铜钱", ["stock_tab", true], industry_page)
+	button(ui, Rect2(650, 94, 130, 44), "常用物资", ["stock_tab", false], not industry_page and not food_page)
+	button(ui, Rect2(790, 94, 137, 44), "产业与铜钱", ["stock_tab", true], industry_page and not food_page)
+	button(ui, Rect2(937, 94, 128, 44), "食品产业", ["stock_food"], food_page)
 	ui.txt(257, 156, 1090, "库存无上限。开工前达标即停，最后一批可超目标。口粮和篝火用木可动用保留量。", 19, MUTE)
 	for col in [["物资", 257], ["当前库存", 407], ["预计结余", 565], ["最低保留量", 798], ["全村生产目标", 1135]]:
 		ui.txt(col[1], 193, 195, col[0], 17, GOLD)
-	var items = g.RESOURCES.slice(10) if industry_page else g.RESOURCES.slice(0, 10)
+	var items = g.RESOURCES.slice(15) if food_page else (g.RESOURCES.slice(10, 15) if industry_page else g.RESOURCES.slice(0, 10))
 	for j in items.size():
 		var key = items[j]
 		var y = 228 + 40 * j
@@ -146,7 +151,7 @@ func inventory(ui):
 			continue
 		stepper(ui, 712, y, prod.reserve[key], "reserve", key)
 		stepper(ui, 1060, y, prod.targets[key], "target", key)
-	if industry_page:
+	if industry_page and not food_page:
 		ui.txt(257, 464, 1080, "产业用途", 21, GOLD, HORIZONTAL_ALIGNMENT_LEFT, true)
 		var notes = [
 			"黏土   ·   在黏土滩或河谷建采泥场。窑场和石匠坊可用黏土烧陶。",
@@ -170,15 +175,16 @@ func upkeep(ui):
 	ui.txt(257, 162, 1090, "每只在岗和手牌小妖每回合吃 1 份，村口等候者不计。生产完成后按从左到右的顺序开饭。", 18, MUTE)
 	for j in prod.FOODS.size():
 		var key = prod.FOODS[j]
-		var x = 248 + j * 373
+		var x = 248 + (j % 3) * 373
+		var y = 190 + (j / 3) * 77
 		var on = prod.edible[key]
-		ui.box(Rect2(x, 194, 355, 135), DARK, 12, "48796b" if on else "355555")
-		ui.symbol(x + 34, 228, key)
-		ui.txt(x + 65, 228, 114, key, 23, CREAM, HORIZONTAL_ALIGNMENT_LEFT, true)
-		button(ui, Rect2(x + 202, 208, 134, 40), "允许食用" if on else "禁止食用", ["food", key], on)
-		ui.txt(x + 24, 287, 307, "预计吃掉 %d 份    ·    剩余 %d 份" % [n.used.get(key, 0), forecast.stock[key]], 18, JADE if on else MUTE)
+		ui.box(Rect2(x, y, 355, 71), DARK, 10, "48796b" if on else "355555")
+		ui.symbol(x + 31, y + 27, key)
+		ui.txt(x + 58, y + 22, 130, key, 20, CREAM, HORIZONTAL_ALIGNMENT_LEFT, true)
+		button(ui, Rect2(x + 202, y + 10, 134, 39), "允许食用" if on else "禁止食用", ["food", key], on)
+		ui.txt(x + 58, y + 50, 138, "食用 %d · 余 %d" % [n.used.get(key, 0), forecast.stock[key]], 15, JADE if on else MUTE)
 	button(ui, Rect2(249, 350, 208, 45), "优先留饭  ·  " + ("开" if prod.protect_meals else "关"), ["protect"], prod.protect_meals)
-	ui.txt(480, 372, 865, "开启时，酿酒配方会为全村留足允许食用的口粮，余粮不足时改试其他配方。", 18, CREAM)
+	ui.txt(480, 372, 865, "开启时，酿酒、磨粉及高级食品加工会为全村留足口粮，余粮不足时改试其他配方。", 18, CREAM)
 	var cal = forecast.calendar
 	ui.box(Rect2(248, 421, 1104, 122), DARK, 12)
 	ui.txt(269, 453, 280, cal.date + "  ·  " + cal.name, 19, GOLD)
@@ -251,7 +257,9 @@ func morale_panel(ui):
 		var status = "离村 1 只" if row.departing else ("低落 %d/%d 月" % [row.streak, state.LEAVE_MONTHS] if row.next <= state.CRITICAL else ("民心 +1" if row.next >= state.HIGH else "目标 %d" % row.target))
 		ui.txt(583, y - 7, 170, status if forecast.possible else "未结算", 18, tone)
 		ui.txt(583, y + 14, 442, "饱腹%+d  温暖%+d  熟食+%d  住房+%d  专长+%d  天气%+d" % [row.food, row.warmth, row.cooked, row.housing, row.work, row.weather], 14, MUTE)
-		ui.txt(1018, y - 7, 170, "%s %d/%d · +%d" % [row.favor, row.supplied, row.count, row.preference], 16, JADE if row.supplied else MUTE)
+		ui.txt(1005, y - 7, 184, "%s %d/%d · +%d" % [row.favor, row.supplied, row.count, row.preference], 16, JADE if row.supplied else MUTE)
+		if row.premium:
+			ui.txt(1018, y + 14, 170, "高级偏好 %d 份" % row.premium, 14, JADE)
 		if not g.locked():
 			button(ui, Rect2(1191, y - 17, 145, 42), "已供应" if state.supply[k] else "供应偏好", ["favor", k], state.supply[k])
 		else:
@@ -259,6 +267,30 @@ func morale_panel(ui):
 	if m.groups.is_empty():
 		ui.mid(248, 400, 1104, "当前没有常驻小妖。", 24, MUTE)
 	ui.txt(258, 707, 1088, "士气 ≥85 每批 +1；低于30 每批 −1；≤18 连续3月，1只该族离村。犒赏优先留足口粮、燃料及保留库存。", 17, MUTE)
+
+
+func ingredients(ui):
+	var g = ui.game
+	var r = Recipes.BOOK[recipe_key]
+	var pref = g.production.plans[ui.plot].preferred.get(recipe_key, [])
+	ui.txt(257, 116, 790, g.buildings[ui.plot] + " / " + recipe_key + " · 原料优先级", 30, GOLD, HORIZONTAL_ALIGNMENT_LEFT, true)
+	button(ui, Rect2(1100, 94, 242, 44), "返回生产配方", ["ingredient_back"])
+	ui.txt(257, 162, 1090, "每组任选一种，各组同时满足；优先原料不足或受库存保留限制时自动切换，不混用组内不同原料。", 18, MUTE)
+	ui.txt(257, 202, 1090, "固定原料：" + (Recipes.cost_label(Recipes.fixed_inputs(recipe_key, g.tiers[ui.plot])) if Recipes.fixed_inputs(recipe_key, g.tiers[ui.plot]) else "无"), 19, GOLD)
+	for j in r.groups.size():
+		var y = 252 + j * 170
+		ui.txt(257, y, 500, "原料组 %d · 每组任选其一" % (j + 1), 22, CREAM, HORIZONTAL_ALIGNMENT_LEFT, true)
+		var current = pref[j] if j < pref.size() else ""
+		button(ui, Rect2(248, y + 27, 230, 75), "默认顺序", ["ingredient_pick", j, ""], not current)
+		var k = 0
+		for resource in r.groups[j]:
+			var label = "%d %s · 库存 %d" % [r.groups[j][resource], resource, g.stock[resource]]
+			button(ui, Rect2(490 + k * 285, y + 27, 270, 75), label, ["ingredient_pick", j, resource], current == resource)
+			k += 1
+	var step = g.simulate().details[ui.plot]
+	var actual = Recipes.cost_label(step.cost) if step.key == recipe_key else "本回合未选择该配方"
+	ui.txt(257, 650, 1080, "本月实际原料：" + actual, 22, JADE, HORIZONTAL_ALIGNMENT_LEFT, true)
+	ui.txt(257, 694, 1080, "可在全村库存设置最低保留量。调整不会立即消耗物资或推进月份。", 18, MUTE)
 
 
 func workshop(ui):
@@ -337,7 +369,11 @@ func workshop(ui):
 		var formula = Recipes.label(key, g.tiers[i], bonus + mood + g.site_bonus(i) + adjustment + weather - cut)
 		if g.extra_product(i):
 			formula += " + 1灵草"
-		ui.txt(404, y, 288, formula, 17, CREAM)
+		if Recipes.BOOK[key].has("groups"):
+			var route = Recipes.cost_label(step.cost) + " → " + str(step.amount) + Recipes.BOOK[key].product if used else formula
+			button(ui, Rect2(403, y - height / 2, 287, height), route + "  ›", ["ingredient_open", key])
+		else:
+			ui.txt(404, y, 288, formula, 17, CREAM)
 		var state = step.reasons[key]
 		if used:
 			state = "本次 +%d" % step.amount + (" / 草+1" if step.extra else "")
@@ -425,6 +461,21 @@ func execute(ui, action):
 			limits[action[1]] = maxi(0, limits.get(action[1], 0) + action[2])
 		"stock_tab":
 			industry_page = action[1]
+			food_page = false
+		"stock_food":
+			food_page = true
+			industry_page = false
+		"ingredient_open":
+			recipe_key = action[1]
+			ui.show_panel("ingredients", i)
+		"ingredient_back":
+			ui.show_panel("production", i)
+		"ingredient_pick":
+			var pref = prod.plans[i].preferred.get(recipe_key, [])
+			while pref.size() <= action[1]:
+				pref.append("")
+			pref[action[1]] = action[2]
+			prod.plans[i].preferred[recipe_key] = pref
 		"reserve", "target":
 			var settings = prod.reserve if action[0] == "reserve" else prod.targets
 			settings[action[1]] = maxi(0, settings[action[1]] + action[2])
