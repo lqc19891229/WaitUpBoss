@@ -6,6 +6,8 @@ const HELPER = SITE_COUNT * 2
 const BUILDING = HELPER + 1
 var hand = []
 var sources = [-1, -1, -1, -1]
+# 每个资源格至多供一座采集建筑使用，记录其位置，与建筑格编号无关。
+var links = [-1, -1, -1, -1]
 var guest_plot = -1
 
 
@@ -24,12 +26,47 @@ func deal(g):
 	hand[HELPER] = {"type": "小妖", "name": g.YAO[kind], "kind": kind}
 
 
+func available(g, slot, b):
+	return slot >= 0 and slot < SITE_COUNT and links[slot] < 0 and b in g.site(slot).get("options", [])
+
+
+func source_for(g, b, plot = -1):
+	if b not in g.OPTIONS[0]:
+		return -1
+	var old = links.find(plot) if plot >= SITE_COUNT else -1
+	if old >= 0 and b in g.site(old).options:
+		return old
+	for slot in SITE_COUNT:
+		if available(g, slot, b):
+			return slot
+	return -1
+
+
+func bind_source(plot, slot):
+	var old = links.find(plot)
+	if old >= 0:
+		links[old] = -1
+	if slot >= 0:
+		links[slot] = plot
+
+
+func change_source(g, plot, slot):
+	if g.locked() or plot < SITE_COUNT or plot >= g.BOARD_SIZE or plot not in links:
+		return false
+	if not available(g, slot, g.buildings[plot]):
+		g.message = "请选择高亮的空闲资源点。"
+		return false
+	bind_source(plot, slot)
+	g.active.clear()
+	g.message = "%s 已改用资源 %d · %s。" % [g.buildings[plot], slot + 1, g.site_name(slot)]
+	return true
+
+
 func return_source(g, slot):
 	if g.locked() or slot < 0 or slot >= SITE_COUNT or sources[slot] < 0:
 		return false
-	var b = g.buildings[slot + SITE_COUNT]
-	if b:
-		g.message = "第 %d 格正供%s使用，迁走或拆除建筑后可收回资源牌。" % [slot + 1, b]
+	if links[slot] >= 0:
+		g.message = "资源 %d 正供%s使用。请先更换资源、改建或拆除建筑。" % [slot + 1, g.buildings[links[slot]]]
 		return false
 	g.message = "%s 已回到本局资源牌。" % g.terrain[sources[slot]]
 	sources[slot] = -1
@@ -41,7 +78,11 @@ func has_building():
 
 
 func can_place(g, b, i):
-	return i >= 0 and i < g.BOARD_SIZE and not g.buildings[i] and b in g.options_at(i)
+	if not g.card_mode or i < SITE_COUNT or i >= g.BOARD_SIZE or g.buildings[i]:
+		return false
+	if b in g.OPTIONS[0]:
+		return source_for(g, b) >= 0
+	return b in g.OPTIONS[1] or b in g.OPTIONS[2]
 
 
 func craft_error(g, b):
@@ -54,12 +95,11 @@ func craft_error(g, b):
 	var price = g.build_cost(b)
 	if not g.can_afford(price):
 		return "需要 " + g.material_label(price)
-	for i in g.BOARD_SIZE:
-		if can_place(g, b, i):
-			return g.building_reserve_error(b, price)
-	if g.Buildings.region(b) == 0:
-		return "先放入能建%s的资源牌，并留出对应建筑格。" % b
-	return "没有适合的空地。"
+	if b in g.OPTIONS[0] and source_for(g, b) < 0:
+		return "先放入可供%s使用的空闲资源牌。" % b
+	if g.buildings.find("", SITE_COUNT) < 0:
+		return "建筑区已满，请先拆除或选择改建。"
+	return g.building_reserve_error(b, price)
 
 
 func craft(g, b):
@@ -91,14 +131,14 @@ func error(g, index, target = -1):
 	var c = hand[index]
 	if index < HELPER:
 		if not g.card_mode or target < 0 or target >= SITE_COUNT:
-			return "请选择绿色的资源取得格。"
+			return "请选择左侧资源区的空格。"
 		if index in sources:
 			return "这张资源牌已放置。"
 		if sources[target] >= 0:
 			return "该格已有资源，右键可以收回未开发的资源牌。"
 	elif index == BUILDING:
 		if not can_place(g, c.name, target):
-			return "请把%s放在对应的建筑空格。" % c.name
+			return "请检查可用资源点，把%s放入建筑区空格。" % c.name
 	elif guest_plot >= 0:
 		return "右键召回本月帮工后可重新指派。"
 	elif target < 0 or target >= g.BOARD_SIZE or not g.production.plans[target] or g.slots[target] >= 0:
@@ -116,8 +156,8 @@ func play(g, index, target = -1):
 		return g.place_crafted(target)
 	if index < HELPER:
 		sources[target] = index
-		var options = "、".join(g.options_at(target + SITE_COUNT))
-		g.message = "%s 已放入资源格 %d。点右侧 %d 号采集建筑格，可建%s。" % [c.name, target + 1, target + 1, options]
+		var options = "、".join(g.site(target).options)
+		g.message = "%s 已放入资源格 %d。点建筑区任意空格，可建%s。" % [c.name, target + 1, options]
 	else:
 		guest_plot = target
 		g.message = "%s 本月在%s帮工，右键可召回。" % [c.name, g.buildings[target]]

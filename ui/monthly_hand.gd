@@ -46,7 +46,7 @@ func play_at(ui, index, p):
 			g.cards.play(g, index, i)
 			return
 	if index < Deck.HELPER:
-		g.message = "资源牌只能放入左上方的资源取得格，派小妖到对应建筑工作后才有产出。"
+		g.message = "资源牌只能放入左侧资源区，派小妖到对应建筑工作后才有产出。"
 
 
 func outputs(g, site):
@@ -63,7 +63,7 @@ func hint(g, index):
 		"资源":
 			var site = g.Terrain.SITES[c.name]
 			var placed = g.cards.sources.find(index)
-			var tip = "选中后点绿色资源格" if placed < 0 else "已放在 %d 号格，未建造时右键点资源格收回" % (placed + 1)
+			var tip = "选中后点绿色资源格" if placed < 0 else "已放在 %d 号格，未使用时右键点资源格收回" % (placed + 1)
 			var effect = ""
 			if site.has("bonus"):
 				effect = "  ·  产量 +%d" % site.bonus

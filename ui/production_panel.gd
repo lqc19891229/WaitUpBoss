@@ -106,7 +106,7 @@ func calendar(ui):
 		ui.txt(258, 649, 1080, "天劫含本月还剩 %d 个月，共需 %d 份口粮和 %d 点热力维持篝火。" % [
 			cal.final_left, g.kinds.size() * cal.final_left + 2, cal.final_fuel
 		], 20, GOLD)
-		ui.txt(258, 693, 1080, "首月后山每批减 1，次月工坊也每批减 1，末月全村再多吃 2 份口粮。", 17, MUTE)
+		ui.txt(258, 693, 1080, "首月采集建筑每批减 1，次月工坊也每批减 1，末月全村再多吃 2 份口粮。", 17, MUTE)
 		return
 	var months = cal.winter_months
 	var period = "整个冬季" if cal.until_winter else "从本月到冬末"
@@ -163,7 +163,7 @@ func upkeep(ui):
 	var forecast = g.simulate()
 	var n = forecast.needs
 	var warn = "ff9979"
-	ui.txt(257, 116, 650, "村落  /  口粮与篝火", 31, GOLD, HORIZONTAL_ALIGNMENT_LEFT, true)
+	ui.txt(257, 116, 650, "全村  /  口粮与篝火", 31, GOLD, HORIZONTAL_ALIGNMENT_LEFT, true)
 	button(ui, Rect2(1100, 94, 242, 44), "全村库存  ›", ["inventory"])
 	ui.txt(257, 162, 1090, "每只在岗和手牌小妖每回合吃 1 份，村口等候者不计。生产完成后按从左到右的顺序开饭。", 18, MUTE)
 	for j in prod.FOODS.size():
@@ -214,7 +214,7 @@ func upkeep(ui):
 	if not forecast.possible:
 		upcoming = "暂无产出，不推进回合、不消耗物资"
 	ui.txt(258, 570, 1080, now + "    →    " + upcoming, 21, warn if n.next_penalty else JADE)
-	ui.txt(258, 607, 1080, "缺口粮、缺燃料各使下回合工坊每批减产 1，最低产 1。补足后下一回合恢复。后山不受短缺影响。", 18, CREAM)
+	ui.txt(258, 607, 1080, "缺口粮、缺燃料各使下回合工坊每批减产 1，最低产 1。补足后下一回合恢复。采集建筑不受短缺影响。", 18, CREAM)
 	ui.txt(258, 646, 1080, "开工前库存低于下列数值时暂停对应建筑。0 表示不限，无稻田的村庄建议保持粮食不限。", 17, MUTE)
 	ui.txt(258, 693, 245, "酿酒  ·  粮食低于", 19, GOLD)
 	stepper(ui, 489, 693, prod.stop_below["粮食"], "threshold", "粮食")
@@ -225,7 +225,7 @@ func upkeep(ui):
 func workshop(ui):
 	var g = ui.game
 	var i = ui.plot
-	var row = g.row_of(i)
+	var row = g.category(i)
 	var prod = g.production
 	var plan = prod.plans[i]
 	var simulation = g.simulate()
@@ -265,7 +265,7 @@ func workshop(ui):
 	var selected = step.key if step.key else (plan.fixed if plan.fixed else plan.order[0])
 	var product = Recipes.BOOK[selected].product
 	ui.txt(270, 225, 510, "全村库存  ·  %s    %d → %d" % [product, g.stock[product], simulation.stock[product]], 19, JADE)
-	var context = g.site_effect(i) if row == 0 else "后山  →  工坊  →  口粮与篝火"
+	var context = g.site_effect(i) if row == 0 else "采集建筑  →  工坊  →  口粮与篝火"
 	var adjustment = g.output_bonus(b, simulation.calendar)
 	var modifiers = g.modifier_label(b, simulation.calendar)
 	if modifiers:

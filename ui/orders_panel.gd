@@ -6,7 +6,7 @@ const HINTS = {"连续": "连续满足口粮与热力，中断重计", "生产":
 
 
 func card(j):
-	return Rect2(32 + j * 365, 510, 357, 165)
+	return Rect2(270 + j * 365, 510, 357, 165)
 
 
 func click(ui, p):
@@ -40,11 +40,11 @@ func draw_cards(ui):
 	var orders = g.orders
 	var stage = orders.completed.size()
 	if g.finished():
-		ui.box(Rect2(32, 510, 722, 165), "243d40", 13, ui.GOLD)
-		ui.mid(44, 552, 698, "万妖谷  ·  " + ("大王归来" if g.won() else "未能渡过天劫"), 28, ui.GOLD, true)
-		ui.mid(44, 595, 698, "历时 %d 个月   ·   完成 %d 道任务" % [g.turns, stage], 19)
+		ui.box(Rect2(270, 510, 722, 165), "243d40", 13, ui.GOLD)
+		ui.mid(282, 552, 698, "万妖谷  ·  " + ("大王归来" if g.won() else "未能渡过天劫"), 28, ui.GOLD, true)
+		ui.mid(282, 595, 698, "历时 %d 个月   ·   完成 %d 道任务" % [g.turns, stage], 19)
 		var text = "、".join(orders.completed) if stage else "重新开局，选择第一道任务。"
-		ui.mid(44, 637, 698, text, 18, ui.MUTE)
+		ui.mid(282, 637, 698, text, 18, ui.MUTE)
 		return
 	for j in 2:
 		var r = card(j)

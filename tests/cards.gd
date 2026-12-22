@@ -36,14 +36,14 @@ func test_opening():
 		check(not d.play(g, forest) and not d.play(g, forest, 4), "no stock or building zone drop")
 		check(d.play(g, forest, 0) and not d.play(g, forest, 1), "place a card once")
 		check(not d.play(g, farm, 0) and d.sources[0] == forest, "no stacking")
-		check(g.options_at(0).is_empty() and g.options_at(4) == ["伐木场"] and not g.options_at(5), "only matching building slot")
+		check(g.options_at(0).is_empty() and "伐木场" in g.options_at(4) and g.options_at(4) == g.options_at(17), "any building slot")
 		check(g.stock == stock and not g.simulate().possible, "resource is not inventory")
 		g.move_unit(0, 0)
 		check(0 in g.hand and not d.play(g, d.HELPER, 0), "cannot staff resource")
 		check(not d.craft(g, "采石场") and not g.build(4, "伐木场"), "no unrelated recipe or free building")
 		check(d.craft(g, "伐木场") and g.stock["木材"] == 9 and not g.alert.value, "craft consumes once")
 		check(not d.craft(g, "简易工坊") and not d.play(g, d.BUILDING, 0), "existing card protected")
-		check(not d.play(g, d.BUILDING, 5) and d.has_building(), "wrong building slot")
+		check(not d.play(g, d.BUILDING, 3) and d.has_building(), "resource zone rejects buildings")
 		check(d.play(g, d.BUILDING, 4) and not d.refund(g), "single placement")
 		check(g.stock["木材"] == 9 and g.alert.value == 1 and not g.simulate().possible, "building alone does not produce")
 		check(not d.return_source(g, 0) and not g.move_building(4, 0), "occupied pair protected")
@@ -80,7 +80,7 @@ func test_rules():
 	check(d.guest_plot == -1 and not d.play(g, d.HELPER, 13), "resident replaces guest")
 	check(d.play(g, forest, 0) and build_card(g, "伐木场", 4) and d.play(g, d.HELPER, 4), "staff extraction")
 	check(g.demolish(4) and d.guest_plot == -1 and d.sources[0] == forest, "demolition keeps source")
-	check(d.return_source(g, 0) and not d.return_source(g, 0) and not g.options_at(4), "return and relock")
+	check(d.return_source(g, 0) and not d.return_source(g, 0) and "伐木场" not in g.options_at(4), "return and relock")
 	check(d.craft(g, "简易厨房") and not d.play(g, d.BUILDING, 14) and g.buildings[14] == "简易工坊", "cannot overwrite")
 	check(d.refund(g) and g.build(14, "简易厨房") and g.stock["木材"] == 4, "explicit conversion charges once")
 	preload("res://tests/fixture.gd").final_order(g)
@@ -132,13 +132,14 @@ func test_draw():
 	g.cards.deal(g)
 	for i in 4:
 		check(g.cards.play(g, i, i), "separate sources including duplicate names")
-	check(not g.cards.play(g, 4, 3) and g.options_at(7) == ["稻田", "采药棚", "采泥场"], "four slots and river choices")
+	check(not g.cards.play(g, 4, 3) and g.site(3).options == ["稻田", "采药棚", "采泥场"], "four slots and river choices")
 	check(build_card(g, "伐木场", 4), "basic tree")
 	g.move_unit(0, 4)
 	var wood = g.simulate().outputs[0]["木材"]
-	check(g.move_building(4, 6) and g.cards.return_source(g, 0), "building moves and releases old source")
+	check(g.move_building(4, 16) and not g.cards.return_source(g, 0), "move preserves source")
+	check(g.cards.change_source(g, 16, 2) and g.cards.return_source(g, 0), "change source without demolition")
 	check(g.simulate().outputs[0] == {"木材": wood + 2, "灵草": 1}, "bonus and byproduct follow selected source")
-	check(not g.move_building(6, 7) and not g.cards.return_source(g, 2), "incompatible move is atomic")
+	check(not g.cards.change_source(g, 16, 3) and not g.cards.return_source(g, 2), "incompatible change is atomic")
 	check(g.cards.play(g, 4, 0) and build_card(g, "采石场", 4), "reuse released slot")
 	check(g.cards.craft(g, "稻田") and g.cards.return_source(g, 3), "can revise unused slot")
 	check(not g.place_crafted(7) and g.cards.refund(g), "placement revalidates changed source")
@@ -154,8 +155,9 @@ func playthrough(n):
 	d.play(g, g.terrain.find("松树林"), 0)
 	d.play(g, g.terrain.find("肥沃土地" if g.kinds[1] == 1 else "野果丛"), 1)
 	d.play(g, g.terrain.find("岩石群"), 2)
-	for site in [forest, farm, mine, 13]:
-		if not build_card(g, g.options_at(site)[0], site):
+	var opening = {forest: "伐木场", farm: g.JOB[g.kinds[1]], mine: "采石场", 13: "简易厨房"}
+	for site in opening:
+		if not build_card(g, opening[site], site):
 			return -1
 	g.move_unit(0, forest)
 	g.move_unit(1, farm)
@@ -170,6 +172,92 @@ func playthrough(n):
 		if g.won():
 			return g.turns
 	return -1
+
+
+func test_zones():
+	var g = Village.new(164, true)
+	var d = g.cards
+	g.terrain = ["原始森林", "河谷", "岩石群", "松树林", "肥沃土地", "竹林", "矿山", "野果丛"]
+	d.hand.clear()
+	d.deal(g)
+	for slot in d.SITE_COUNT:
+		d.play(g, slot, slot)
+	g.stock["木材"] = 100
+	g.stock["木板"] = 30
+	g.stock["石砖"] = 30
+	g.trade.learned = g.Trade.BLUEPRINTS.keys()
+	for i in range(d.SITE_COUNT, g.BOARD_SIZE):
+		check(g.options_at(i).size() == 19, "all building types at any position")
+		for category in g.OPTIONS:
+			for b in category:
+				check(d.can_place(g, b, i), "valid placement %d %s" % [i, b])
+	check(build_card(g, "简易厨房", 4) and build_card(g, "稻田", 17), "kitchen before field")
+	g.stock["粮食"] = 0
+	g.move_unit(0, 4)
+	g.move_unit(1, 17)
+	var preview = g.simulate()
+	check(preview.active == [17, 4] and preview.outputs[2]["熟食"] == 6, "harvest before processing regardless of index")
+	check(g.end_turn() and g.stock == preview.stock and d.links[1] == 17, "commit mixed layout")
+	check(not d.craft(g, "采药棚") and not d.craft(g, "稻田"), "one resource cannot supply two buildings")
+	check(g.build(17, "采药棚") and d.links[1] == 17, "compatible conversion keeps resource")
+	check(build_card(g, "采石场", 12) and build_card(g, "伐木场", 10), "extraction on any row")
+	check(g.orders.accept(g, 0) and g.orders.ready(g), "order counts collectors by type")
+	check(g.move_building(17, 12) and d.links == [10, 12, 17, -1] and g.slots[12] == 1, "swap resource links and workers")
+	check(g.move_building(12, 4) and g.site_name(4) == "河谷" and not g.site_name(12), "swap different building types")
+	check(g.build(4, "简陋住房") and d.return_source(g, 1) and not g.orders.ready(g), "housing releases source")
+	check(g.build(4, "伐木场") and g.site_name(4) == "松树林", "convert housing to gathering")
+	check(not d.change_source(g, 4, 0) and g.site_name(4) == "松树林", "cannot steal another resource")
+	check(g.demolish(4) and d.links[3] == -1 and d.return_source(g, 3), "release only demolished connection")
+	check(build_card(g, "食堂", 4) and build_card(g, "医馆", 5), "services outside old band")
+	check(g.shared_meals() == 1, "canteen bonus anywhere")
+	g.move_unit(0, 10)
+	g.stock["药品"] = 3
+	for key in g.production.FOODS:
+		g.stock[key] = 0
+	check(g.simulate().needs.relief == 1, "clinic anywhere")
+	for i in range(d.SITE_COUNT, g.BOARD_SIZE):
+		if not g.buildings[i]:
+			check(build_card(g, "简易厨房", i), "fill all positions")
+	check(not d.craft(g, "简易厨房") and g.buildings.count("") == d.SITE_COUNT, "resource slots never accept buildings")
+
+
+func test_zone_ui(ui):
+	ui.game = Village.new(164, true)
+	var g = ui.game
+	g.terrain = ["松树林", "百年古树", "河谷", "花谷", "矿山", "竹林", "黏土滩", "野果丛"]
+	g.cards.hand.clear()
+	g.cards.deal(g)
+	var chosen = [0, 2, 3, 4]
+	for i in chosen.size():
+		g.cards.play(g, chosen[i], i)
+	ui.click(ui.tile(17).get_center())
+	check(ui.choices.size() == 10, "all ten basic choices")
+	for j in ui.choices.size():
+		var cell = ui.choice_rect(j)
+		check(cell.end.y < 658 and cell.end.x < 1475, "choices fit above footer")
+		for k in j:
+			check(not cell.intersects(ui.choice_rect(k)), "independent menu choices")
+	ui.click(ui.choice_rect(ui.choices.find("伐木场")).get_center())
+	ui.click(ui.tile(17).get_center())
+	check(g.cards.links[0] == 17, "free placement in last cell")
+	ui.click(ui.tile(0).get_center())
+	check(ui.dialog == "manage" and ui.plot == 17, "linked resource opens management")
+	ui.click(ui.choice_rect(ui.choices.find("更换资源")).get_center())
+	check(not ui.dialog and g.cards.links[0] == 17, "no compatible replacement")
+	g.cards.return_source(g, 1)
+	g.cards.play(g, 1, 1)
+	ui.click(ui.tile(17).get_center())
+	ui.click(ui.choice_rect(ui.choices.find("更换资源")).get_center())
+	check(ui.dialog == "source", "choose available source")
+	ui.queue_redraw()
+	await process_frame
+	ui.click(ui.tile(1).get_center())
+	check(not ui.dialog and g.site_name(17) == "百年古树" and g.site_bonus(17) == 2, "rebind from UI")
+	for i in g.BOARD_SIZE:
+		check(not ui.tile(i).intersects(ui.row_summary(1)), "upkeep separated from board")
+		if i >= g.cards.SITE_COUNT:
+			check(ui.tile(i).encloses(ui.job_rect(i)), "job inside building")
+	ui.restart_game()
 
 
 func mouse(ui, p, down, button = MOUSE_BUTTON_LEFT):
@@ -194,6 +282,7 @@ func run():
 	test_rules()
 	test_logging()
 	test_draw()
+	test_zones()
 	var wins = []
 	for n in 100:
 		var turns = playthrough(n)
@@ -203,6 +292,7 @@ func run():
 	print("Card board wins: ", wins.size(), "/100, turns ", wins.min(), "–", wins.max())
 	var ui = Main.new()
 	root.add_child(ui)
+	await test_zone_ui(ui)
 	await process_frame
 	var g = ui.game
 	var d = g.cards
@@ -221,14 +311,15 @@ func run():
 	await drag(ui, resource, ui.STOCK_BAR.get_center())
 	check(g.stock["木材"] == 12 and d.sources.count(-1) == 4, "no direct stock gain")
 	ui.click(site)
-	check(not ui.dialog and not g.options_at(4), "no menu before resource")
+	check(ui.dialog == "build" and "伐木场" not in ui.choices and "简易厨房" in ui.choices, "non-extraction always available")
+	ui.dismiss()
 	ui.click(resource)
 	ui.click(ui.tile(0).get_center())
-	check(g.site_name(4) == "松树林" and g.stock["木材"] == 12, "click resource")
+	check(g.site_name(0) == "松树林" and g.stock["木材"] == 12, "click resource")
 	mouse(ui, ui.tile(0).get_center(), true, MOUSE_BUTTON_RIGHT)
-	check(not g.site_name(4), "right click returns resource")
+	check(not g.site_name(0), "right click returns resource")
 	await drag(ui, resource, ui.tile(0).get_center())
-	check(g.site_name(4) == "松树林", "drag resource to acquisition slot")
+	check(g.site_name(0) == "松树林", "drag resource to acquisition slot")
 	g.production.reserve["木材"] = 10
 	ui.click(site)
 	ui.click(ui.choice_rect(ui.choices.find("伐木场")).get_center())

@@ -299,7 +299,7 @@ func tower(x, y, level, stage):
 	mid(x + 8, y + 113, 338, Village.VOICE[level], 17, PAPER, true)
 
 
-# 后山资源图标。已开发地块仍显示自然资源，便于判断可迁移位置。
+# 资源区和手牌共用的地图图标。
 func landscape_icon(x, y, terrain):
 	dot(x, y, 28, "132f33")
 	match terrain:

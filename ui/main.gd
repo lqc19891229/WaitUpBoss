@@ -1,7 +1,8 @@
 extends "res://ui/art.gd"
 
 const CALENDAR = Rect2(32, 112, 1536, 40)
-const BOARD_TOP = 160
+const BOARD_TOP = 193
+const BUILDING_LEFT = 270
 const HAND = Rect2(32, 748, 1536, 138)
 const Profile = preload("res://game/king_profile.gd")
 const END_TURN = Rect2(1232, 591, 310, 70)
@@ -61,22 +62,22 @@ func _process(delta):
 		queue_redraw()
 
 
-# 后山八格。左侧五格工坊，下方是任务卡，村落五格在右侧，右下格查看口粮。
 func row_summary(row):
-	return Rect2(1054, 510, 138, 165) if row == 1 else Rect2(-100, -100, 0, 0)
+	return Rect2(1004, 510, 188, 165) if row == 1 else Rect2()
 
 
 func tile(i):
-	var row = Village.row_of(i)
-	var offset = i - Village.row_start(row)
-	var col = 5 + offset % 3 if row == 1 else offset
-	var band = 1 + offset / 3 if row == 1 else maxi(0, row - 1)
-	return Rect2(32 + col * 146, BOARD_TOP + band * 175, 138, 165)
+	if not game.card_mode:
+		return Rect2(32 + i % 9 * 130, BOARD_TOP + i / 9 * 157, 122, 148)
+	if i < game.cards.SITE_COUNT:
+		return Rect2(32, BOARD_TOP + i * 123, 222, 113)
+	var position_id = i - game.cards.SITE_COUNT
+	return Rect2(BUILDING_LEFT + position_id % 7 * 133, BOARD_TOP + position_id / 7 * 157, 124, 148)
 
 
 func job_rect(i):
-	var pos = tile(i).position
-	return Rect2(pos.x + 6, pos.y + 6, 126, 35)
+	var r = tile(i)
+	return Rect2(r.position + Vector2(5, 5), Vector2(r.size.x - 10, 30))
 
 
 func card(i):
@@ -278,6 +279,13 @@ func pick(index):
 				"改建":
 					open_build(plot)
 					return
+				"更换资源":
+					if game.cards.source_for(game, game.buildings[plot]) < 0:
+						game.message = "未找到可替换的资源点。请先在资源区放入另一张兼容的资源牌。"
+						dismiss()
+						return
+					show_panel("source", plot)
+					return
 				"移动建筑":
 					start_move(plot)
 					return
@@ -330,6 +338,14 @@ func finish_month():
 
 
 func click(p):
+	if dialog == "source":
+		for slot in game.cards.SITE_COUNT:
+			if tile(slot).has_point(p):
+				if game.cards.change_source(game, plot, slot):
+					dismiss()
+				return
+		dismiss()
+		return
 	if dialog == "growth":
 		if orders_panel.CLOSE.has_point(p):
 			dismiss()
@@ -463,13 +479,13 @@ func click(p):
 		if r.has_point(p):
 			if game.card_mode and i < game.cards.SITE_COUNT:
 				clear_selection()
-				if game.site_name(i):
-					game.message = "资源格 %d 对应右侧 %d 号建筑格。未开发的资源可右键收回。" % [i + 1, i + 1]
+				var linked = game.cards.links[i]
+				if linked >= 0:
+					manage(linked)
+				elif game.site_name(i):
+					game.message = "在建筑区任意空格建造%s。右键可收回此资源牌。" % "、".join(game.site(i).options)
 				else:
 					game.message = "先从下方本局资源牌中选一张，放进此格。"
-			elif game.card_mode and i < game.MOUNTAIN_SIZE and not game.site_name(i):
-				clear_selection()
-				game.message = "先将资源牌放进左侧 %d 号资源取得格。" % (i - game.cards.SITE_COUNT + 1)
 			elif not game.buildings[i]:
 				if selected >= 0:
 					game.message = "空地没有岗位，请先合成并放置建筑。"
@@ -626,7 +642,7 @@ func _draw():
 		box(CONFIRM, PAPER if CONFIRM.has_point(pointer) else GOLD)
 		mid(636, 505, 154, "取消")
 		mid(810, 505, 154, "确认改接" if switching else "继续使用", 20, INK)
-	elif dialog and dialog != "reset":
+	elif dialog and dialog not in ["reset", "source"]:
 		draw_dialog()
 	if dialog == "reset":
 		draw_rect(Rect2(0, 0, 1600, 900), Color("091c22cc"))
@@ -639,106 +655,96 @@ func _draw():
 		mid(810, 505, 154, "重新开始", 20, INK)
 
 
-# 顶排左侧放资源，右侧相同编号建采集建筑。只在建筑格显示岗位。
-func draw_source_pair(i):
+func draw_source(i):
 	var r = tile(i)
 	var x = r.position.x
 	var y = r.position.y
-	var count = game.cards.SITE_COUNT
-	var source = i < count
-	var num = i % count
-	var other = num + count if source else num
 	var land = game.site_name(i)
-	var highlight = hovered(r) or hovered(tile(other))
-	var tone = GREEN if source else GOLD
-	var label = "放入资源牌" if source else "等待资源"
-	var title = "资源取得  %d" if source else "采集建筑  %d"
-	var detail = "从下方选牌" if source else "对应资源格 %d" % (num + 1)
+	var linked = game.cards.links[i]
+	var picking = dialog == "source"
+	var valid = picking and game.cards.available(game, i, game.buildings[plot])
+	var focus = hovered(r) or (linked >= 0 and hovered(tile(linked))) or (valid and r.has_point(pointer))
+	var tone = GOLD if game.site_bonus(i) else GREEN
+	if picking:
+		tone = GOLD if valid else "486460"
+	box(r, "30594a" if valid or focus else ("204139" if land else "162f30"), 12, PAPER if focus else tone, 3 if valid or focus else 1)
+	box(Rect2(x + 12, y + 12, 44, 24), tone, 6)
+	mid(x + 12, y + 24, 44, "资 %d" % (i + 1), 15, INK, true)
+	txt(x + 68, y + 24, 145, land if land else "空闲资源格", 19, PAPER if land else MUTE, HORIZONTAL_ALIGNMENT_LEFT, true)
 	if land:
-		var buildings = " / ".join(game.options_at(num + count))
-		if source:
-			detail = land
-			label = game.site_effect(i) if game.site_bonus(i) else monthly.outputs(game, game.site(i))
-		else:
-			detail = buildings
-			label = "合成 · %d 木材" % game.BUILD_COST
-			if game.cards.has_building() and game.cards.can_place(game, game.cards.hand[game.cards.BUILDING].name, i):
-				label = "放置 " + game.cards.hand[game.cards.BUILDING].name
-				highlight = true
-			elif moving >= 0 and not game.move_error(moving, i):
-				label = "移到这里"
-				highlight = true
-	var fill = "224838" if source else "403b2d"
-	box(r, fill if land or highlight else "172f30", 12, PAPER if highlight else tone, 3 if highlight else 1)
-	box(Rect2(x + 6, y + 6, 126, 30), tone, 6)
-	mid(x + 6, y + 21, 126, title % (num + 1), 17, INK, true)
-	if source and land:
-		landscape_icon(x + 69, y + 70, land)
+		landscape_icon(x + 42, y + 74, land)
+		mid(x + 76, y + 56, 138, game.site_effect(i) if game.site_bonus(i) else monthly.outputs(game, game.site(i)), 16, tone)
 	else:
-		dot(x + 69, y + 70, 24, INK)
-		mid(x + 40, y + 69, 58, "＋" if source or land else "—", 28, tone if source or land else MUTE)
-	mid(x + 4, y + 111, 130, detail, 17, PAPER if land else MUTE, true)
-	box(Rect2(x + 6, y + 128, 126, 29), INK, 6)
-	mid(x + 7, y + 142, 124, label, 16, tone if land or source else MUTE)
+		dot(x + 42, y + 74, 23, INK)
+		mid(x + 18, y + 74, 48, "＋", 26, GREEN)
+		mid(x + 76, y + 56, 138, "从下方选牌", 16, MUTE)
+	var status = "放入资源牌"
+	if land:
+		status = " / ".join(game.site(i).options)
+	if linked >= 0:
+		status = "→ %02d  %s" % [linked - game.cards.SITE_COUNT + 1, game.buildings[linked]]
+	if valid:
+		status = "改用此处"
+	box(Rect2(x + 76, y + 74, 138, 29), GOLD if valid else INK, 7)
+	mid(x + 79, y + 88, 132, status, 15, INK if valid else PAPER)
 
 
 func draw_grid(preview):
 	var worker = pressed if dragging else selected
-	for i in Village.BOARD_SIZE:
-		var row = Village.row_of(i)
+	var start = game.cards.SITE_COUNT if game.card_mode else 0
+	if game.card_mode:
+		var used = start - game.cards.sources.count(-1)
+		txt(34, 173, 124, "资源区", 22, GREEN, HORIZONTAL_ALIGNMENT_LEFT, true)
+		mid(168, 173, 86, "%d / %d" % [used, start], 17, GREEN)
+		txt(BUILDING_LEFT, 173, 190, "建筑区   %d / %d" % [game.BOARD_SIZE - game.buildings.count(""), game.BUILDING_COUNT], 22, GOLD, HORIZONTAL_ALIGNMENT_LEFT, true)
+		var hint = "采集、民生、加工建筑共用空格   ·   先采集，再按格号加工"
+		if dialog == "source":
+			hint = "更换资源   ·   点击左侧高亮的资源点，右键取消"
+		txt(475, 173, 716, hint, 16, MUTE, HORIZONTAL_ALIGNMENT_RIGHT)
+		for slot in start:
+			draw_source(slot)
+	for i in range(start, game.BOARD_SIZE):
 		var r = tile(i)
 		var x = r.position.x
 		var y = r.position.y
 		var b = game.buildings[i]
-		var tone = TONES[row]
+		var number = i - start + 1
 		var hover = hovered(r)
 		var ready = moving >= 0 and not game.move_error(moving, i)
-		var paired = game.card_mode and row == 0 and i >= game.cards.SITE_COUNT and hovered(tile(i - game.cards.SITE_COUNT))
-		var border = GOLD if hover or ready or moving == i or paired else tone
-		if game.card_mode and row == 0 and not b:
-			draw_source_pair(i)
-			continue
 		if not b:
-			var special = row == 0 and game.site_bonus(i) > 0
-			var edge = GOLD if special else border
-			var fill = ["213f38", "3e3931", "292f40", "193d40"][row]
-			box(r, "34594f" if hover else fill, 12, edge, 2 if special or hover else 1)
-			mid(x + 5, y + 20, 128, game.terrain[i] if row == 0 else Village.ROWS[row][0] + "空地", 18, edge, true)
-			if row == 0:
-				landscape_icon(x + 69, y + 68, game.terrain[i])
-				mid(x + 4, y + 108, 130, " / ".join(game.options_at(i)), 16, PAPER)
-			else:
-				dot(x + 69, y + 69, 27, INK)
-				line(x + 57, y + 69, x + 81, y + 69, edge, 3)
-				line(x + 69, y + 57, x + 69, y + 81, edge, 3)
-				mid(x + 3, y + 108, 132, ["", "住房 · 招募", "加工 · 烹饪"][row], 15, tone)
-			var label = "合成建筑" if game.card_mode else "建造"
-			if special:
-				label = "产量 +%d" % game.site_bonus(i) + (" · " + game.extra_product(i) if game.extra_product(i) else "")
-			if ready:
-				label = "移到这里"
-			elif game.cards.has_building() and game.cards.can_place(game, game.cards.hand[game.cards.BUILDING].name, i):
-				label = "放置 " + game.cards.hand[game.cards.BUILDING].name
-				box(r, "ffffff08", 12, GOLD, 3)
-			box(Rect2(x + 7, y + 127, 124, 30), INK, 7)
-			mid(x + 8, y + 142, 122, label, 16, edge)
+			var paid = game.cards.has_building() and game.cards.can_place(game, game.cards.hand[game.cards.BUILDING].name, i)
+			var edge = GOLD if ready or paid or hover else "54706a"
+			box(r, "294946" if hover else "162f32", 12, edge, 2 if ready or paid else 1)
+			txt(x + 12, y + 19, 98, "%02d" % number, 16, edge, HORIZONTAL_ALIGNMENT_LEFT, true)
+			dot(x + 62, y + 61, 22, INK)
+			line(x + 51, y + 61, x + 73, y + 61, edge, 3)
+			line(x + 62, y + 50, x + 62, y + 72, edge, 3)
+			var label = "移到这里" if ready else "合成建筑"
+			if paid:
+				label = "放置" + game.cards.hand[game.cards.BUILDING].name
+			mid(x + 5, y + 107, 114, label, 17, GOLD if paid or ready else MUTE)
 			continue
+		var row = game.category(i)
+		var tone = TONES[row]
+		var slot = game.cards.links.find(i)
+		var paired = slot >= 0 and hovered(tile(slot))
+		var border = GOLD if hover or ready or moving == i or paired else tone
 		var glow = flash > 0 and i in game.active
 		box(r, "43634e" if glow else ("315653" if hover else "214446"), 12, border, 2)
 		var job = job_rect(i)
-		var assigned = game.worker_kind(i) >= 0
 		var highlight = worker >= 0 and game.slots[i] != worker
 		box(job, "395951" if highlight else INK, 7, GOLD if highlight else "476960")
-		if assigned:
-			portrait(x + 26, y + 23, game.worker_kind(i), 13)
-			mid(x + 42, y + 23, 88, game.worker_label(i), 15, GOLD if game.worker_bonus(i) else PAPER)
+		if game.worker_kind(i) >= 0:
+			portrait(x + 21, y + 20, game.worker_kind(i), 12)
+			mid(x + 36, y + 20, 80, game.worker_label(i), 15, GOLD if game.worker_bonus(i) else PAPER)
 		else:
-			mid(x + 7, y + 23, 124, "＋ 指派小妖" if row != 1 else "＋ 可派助手", 16, GOLD if highlight else MUTE)
-		hut(x + 69, y + 75, row, b)
-		if game.card_mode and row == 0:
-			dot(x + 117, y + 61, 13, GOLD)
-			mid(x + 104, y + 61, 26, i - game.cards.SITE_COUNT + 1, 16, INK, true)
-		mid(x + 4, y + 111, 130, "%s · %d级" % [b, game.tiers[i] + 1], 17, PAPER, true)
+			mid(x + 6, y + 20, 112, "＋ 指派小妖" if row != 1 else "＋ 可派助手", 16, GOLD if highlight else MUTE)
+		hut(x + 62, y + 66, row, b)
+		mid(x + 3, y + 49, 27, "%02d" % number, 14, MUTE)
+		if slot >= 0:
+			box(Rect2(x + 89, y + 40, 31, 21), GREEN, 5)
+			mid(x + 89, y + 50, 31, "资%d" % (slot + 1), 13, INK, true)
+		mid(x + 4, y + 102, 116, "%s · %d级" % [b, game.tiers[i] + 1], 16, PAPER, true)
 		var result = game.describe(b, game.tiers[i], game.worker_bonus(i))
 		if i in preview.details:
 			var step = preview.details[i]
@@ -747,17 +753,17 @@ func draw_grid(preview):
 				result = "%s +%d" % [Village.Recipes.BOOK[step.key].product, step.amount]
 				if step.extra:
 					result += "  " + step.extra + "+1"
-		box(Rect2(x + 7, y + 127, 124, 30), INK, 7)
-		mid(x + 8, y + 142, 122, result + "  ›", 16, tone)
+		box(Rect2(x + 5, y + 116, 114, 26), INK, 7)
+		mid(x + 6, y + 129, 112, result + "  ›", 15, tone)
 	var n = preview.needs
 	var pos = row_summary(1).position
 	box(row_summary(1), "304c48" if hovered(row_summary(1)) else "19383c", 12, "71897a")
-	mid(pos.x, pos.y + 23, 138, "口粮与篝火", 18, GOLD, true)
-	symbol(pos.x + 26, pos.y + 65, "熟食")
-	mid(pos.x + 48, pos.y + 65, 80, "%d / %d" % [n.fed, n.need], 18, PAPER if n.fed == n.need else "ffae86")
-	symbol(pos.x + 26, pos.y + 104, "木炭")
-	mid(pos.x + 48, pos.y + 104, 80, "%d / %d" % [n.fuel, n.due], 18, PAPER if n.fuel == n.due else "ffae86")
-	mid(pos.x, pos.y + 142, 138, "调整用量  ›", 16, MUTE)
+	mid(pos.x, pos.y + 23, 188, "口粮与篝火", 18, GOLD, true)
+	symbol(pos.x + 42, pos.y + 65, "熟食")
+	mid(pos.x + 65, pos.y + 65, 100, "%d / %d" % [n.fed, n.need], 18, PAPER if n.fed == n.need else "ffae86")
+	symbol(pos.x + 42, pos.y + 104, "木炭")
+	mid(pos.x + 65, pos.y + 104, 100, "%d / %d" % [n.fuel, n.due], 18, PAPER if n.fuel == n.due else "ffae86")
+	mid(pos.x, pos.y + 142, 188, "调整用量  ›", 16, MUTE)
 
 
 func draw_calamity(preview):
@@ -825,21 +831,10 @@ func draw_orders(preview):
 func draw_hand():
 	var cards = visible_cards()
 	var info = game.message
+	if dialog == "source":
+		info = "为%s选择高亮的空闲资源点。右键或 Esc 取消。" % game.buildings[plot]
 	if moving >= 0:
-		info = "移动「%s」 ·  点同一区域的建筑交换位置，或点空地搬迁。Esc 取消。" % game.buildings[moving]
-		if Village.row_of(moving) == 0:
-			info = "移动「%s」 ·  选择兼容地块。交换时双方都须符合地形，地形加成留在原地。" % game.buildings[moving]
-			for target in Village.MOUNTAIN_SIZE:
-				if not hovered(tile(target)) or target == moving:
-					continue
-				var reason = game.move_error(moving, target)
-				if reason:
-					info = reason + "  请选择其他资源点。"
-				else:
-					info = "迁入%s  ·  %s  →  %s" % [
-						game.site_name(target), game.site_effect(moving), game.site_effect(target)
-					]
-				break
+		info = "移动「%s」 ·  点建筑交换位置，或点空格搬迁。资源关联与岗位保留。Esc 取消。" % game.buildings[moving]
 	if selected >= 0:
 		info = Village.YAO[game.kinds[selected]] + "  ·  点建筑指派岗位，点手牌区空白处召回。"
 	if not dialog and moving < 0 and not game.locked():
@@ -849,9 +844,10 @@ func draw_hand():
 		if index >= 0:
 			info = monthly.hint(game, index)
 		elif selected < 0 and not dragging:
-			for i in game.MOUNTAIN_SIZE:
+			for i in game.BOARD_SIZE:
 				if hovered(tile(i)) and game.buildings[i]:
-					info = game.site_label(i) + "  ·  " + game.site_effect(i) + "  ·  点建筑查看生产与升级，右键召回小妖。"
+					var effect = "  ·  " + game.site_effect(i) if game.site_name(i) else ""
+					info = game.site_label(i) + effect + "  ·  点建筑查看生产与升级，右键召回小妖。"
 	txt(40, 730, 1240, info, 18, PAPER)
 	txt(954, 701, 205, "常驻小妖   ·   待命 %d" % game.hand.size(), 19, GOLD, HORIZONTAL_ALIGNMENT_LEFT, true)
 	if game.hand.size() > PAGE_SIZE:

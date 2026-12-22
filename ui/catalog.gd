@@ -26,7 +26,7 @@ func tab_rect(index):
 
 
 func card(index):
-	return Rect2(161 + (index % 4) * 324, 231 + (index / 4) * 208, 309, 192)
+	return Rect2(161 + (index % 5) * 258, 231 + (index / 5) * 208, 246, 192)
 
 
 func item(index):
@@ -44,7 +44,7 @@ func tab(ui, index):
 
 func open(ui, plot = -1, building = ""):
 	origin = plot
-	region = 0 if plot < 0 else ui.game.row_of(plot)
+	region = 0 if plot < 0 else maxi(0, ui.game.category(plot))
 	if building:
 		region = Buildings.region(building)
 	selected = building if building else Buildings.OPTIONS[region][0]
@@ -100,10 +100,7 @@ func draw(ui):
 func draw_build(ui):
 	var g = ui.game
 	var current = g.buildings[ui.plot]
-	var row = g.row_of(ui.plot)
-	var location = Buildings.ROWS[row][0] if row else g.site_name(ui.plot)
-	if g.card_mode and row == 0:
-		location = g.site_label(ui.plot)
+	var location = g.site_label(ui.plot)
 	var title = "改建「%s」" % current if current else "选择建筑"
 	ui.txt(161, 111, 590, location + "   /   " + title, 30, ui.GOLD, HORIZONTAL_ALIGNMENT_LEFT, true)
 	ui.mid(785, 111, 650, "现有    %d 木材    %d 木板    %d 石砖    %d 铜钱" % [g.stock["木材"], g.stock["木板"], g.stock["石砖"], g.stock["铜钱"]], 20)
@@ -116,7 +113,7 @@ func draw_build(ui):
 	if not ui.choices:
 		var empty = "此处没有对应的建筑"
 		if counts[2] and section == 1:
-			empty = "还未获得此区域的蓝图，可在「未获蓝图」查看商路。"
+			empty = "还未获得可用蓝图，可在「未获蓝图」查看商路。"
 		ui.mid(170, 410, 1260, empty, 23, ui.MUTE)
 	for j in ui.choices.size():
 		var b = ui.choices[j]
@@ -127,13 +124,20 @@ func draw_build(ui):
 		var available = g.can_afford(cost)
 		var hover = r.has_point(ui.pointer)
 		ui.box(r, "34584f" if hover else DARK, 12, ui.GOLD if hover else "55786d")
-		ui.hut(x + 51, y + 49, row, b)
-		ui.txt(x + 100, y + 32, 196, b, 24, ui.PAPER, HORIZONTAL_ALIGNMENT_LEFT, true)
-		ui.txt(x + 100, y + 65, 196, g.material_label(cost), 18, ui.GOLD if available else "ffac89")
-		ui.line(x + 18, y + 93, x + 291, y + 93, "385957")
-		var summary = g.describe(b, 0, g.site_bonus(ui.plot)) if row < 2 else ""
-		if row == 0 and g.extra_product(ui.plot):
-			summary += " + 1灵草"
+		var row = Buildings.region(b)
+		ui.hut(x + 43, y + 49, row, b)
+		ui.txt(x + 87, y + 32, 150, b, 22, ui.PAPER, HORIZONTAL_ALIGNMENT_LEFT, true)
+		ui.txt(x + 87, y + 65, 150, g.material_label(cost), 17, ui.GOLD if available else "ffac89")
+		ui.line(x + 12, y + 93, x + 234, y + 93, "385957")
+		var summary = ""
+		if row == 0:
+			var source = g.cards.source_for(g, b, ui.plot) if g.card_mode else ui.plot
+			var prefix = "资%d · %s   " % [source + 1, g.site_name(source)] if g.card_mode else ""
+			summary = prefix + g.describe(b, 0, g.site_bonus(source))
+			if g.extra_product(source):
+				summary += " + 1灵草"
+		elif row == 1:
+			summary = g.describe(b)
 		if row == 2:
 			var routes = {}
 			for key in Recipes.BUILDINGS[b]:
@@ -143,7 +147,7 @@ func draw_build(ui):
 			for product in routes:
 				labels.append(product + "★".repeat(routes[product]))
 			summary = "  ".join(labels)
-		ui.mid(x + 12, y + 119, 285, summary, 17, ui.MUTE)
+		ui.mid(x + 7, y + 119, 232, summary, 17, ui.MUTE)
 		var action = "点击改建" if current else ("合成建筑牌" if g.card_mode else "点击建造")
 		if section == 2:
 			action = "%s  ·  %d 文  ›" % [g.trade.source(b), Buildings.BLUEPRINTS[b]]
@@ -153,15 +157,15 @@ func draw_build(ui):
 			action = "当前建筑"
 		elif not available:
 			action = "建材不足"
-		ui.mid(x + 9, y + 161, 291, action, 19, ui.GOLD if section == 2 else JADE, true)
+		ui.mid(x + 7, y + 161, 232, action, 19, ui.GOLD if section == 2 else JADE, true)
 	ui.line(161, 658, 1440, 658, "486961")
 	var hint = "购图后本局可以重复建造，每次建造另付建材。"
-	if not row:
+	if not g.card_mode and g.category(ui.plot) == 0:
 		hint = g.site_effect(ui.plot)
 	elif section == 2:
 		hint = "点击可购买的蓝图查看商路。商人每季首月到访，图鉴可查所有配方。"
 	if g.card_mode and not current and section != 2:
-		hint = "点击配方扣除库存，获得一张建筑牌。将牌放在对应空格，再指派小妖开工。放置不再扣费。"
+		hint = "点击配方扣除库存，获得一张建筑牌。将牌放在建筑区任意空格，再指派小妖开工。放置不再扣费。"
 	ui.txt(163, 694, 1260, hint, 19, ui.MUTE)
 	var impact = "保留住户，重置为一级和默认配方，原建筑不返还材料。" if current else ""
 	if not g.alert.besieged():
@@ -204,7 +208,7 @@ func draw_guide(ui):
 		var y = 379 + j * 33
 		ui.line(514, y - 17, 1420, y - 17, "365855")
 		var recipe = key in Recipes.BOOK
-		var label = key + " " + Recipes.stars(key) if recipe else "村落加成"
+		var label = key + " " + Recipes.stars(key) if recipe else "民生加成"
 		ui.txt(516, y, 158, label, 17, ui.GOLD)
 		for level in 3:
 			var value = ""

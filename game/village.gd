@@ -5,9 +5,12 @@ const Trade = preload("res://game/trade.gd")
 const Alert = preload("res://game/alert.gd")
 const Seasons = preload("res://data/seasons.gd")
 const Terrain = preload("res://data/terrain.gd")
+const Cards = preload("res://game/monthly_cards.gd")
+const BUILDING_COUNT = 14
+const BOARD_SIZE = Cards.SITE_COUNT + BUILDING_COUNT
+# 预建村庄仅用于旧经济测试，保留固定地形位置。
 const MOUNTAIN_SIZE = 8
 const COLS = 5
-const BOARD_SIZE = MOUNTAIN_SIZE + 2 * COLS
 const BUILD_COST = Buildings.BASE_COST
 const UPGRADE_COST = [{"木板": 3, "石砖": 1}, {"木板": 5, "石砖": 3}]
 const SOURCES = {
@@ -65,7 +68,7 @@ var active = []
 var production
 var trade
 var card_mode = false
-var cards = preload("res://game/monthly_cards.gd").new()
+var cards = Cards.new()
 
 
 func _init(seed_value = null, use_card_board = false, king_profile = null):
@@ -78,7 +81,7 @@ func _init(seed_value = null, use_card_board = false, king_profile = null):
 	var opening = {}
 	var food = Terrain.SITES[landscape.food].options[0]
 	if card_mode:
-		message = "从下方选松树林放到绿色资源格，再到右侧同号格建伐木场，派野猪妖开工。"
+		message = "把松树林放入资源区，再点建筑区任意空格合成伐木场，放下后派野猪妖开工。"
 		var rng = RandomNumberGenerator.new()
 		rng.seed = hash(["villagers", map_seed])
 		var farmers = 1 if food == "稻田" else 5
@@ -121,14 +124,21 @@ static func row_size(row):
 	return MOUNTAIN_SIZE if row == 0 else COLS
 
 
-# 卡牌棋盘左四格只放资源，右四格按编号取得资源的建筑选项和产量修正。
+func category(i):
+	if not card_mode:
+		return row_of(i)
+	return Buildings.region(buildings[i])
+
+
 func site_name(i):
-	if i < 0 or i >= MOUNTAIN_SIZE:
+	if i < 0 or i >= BOARD_SIZE:
 		return ""
 	if not card_mode:
-		return terrain[i]
-	var card_id = cards.sources[i % cards.SITE_COUNT]
-	return terrain[card_id] if card_id >= 0 else ""
+		return terrain[i] if i < MOUNTAIN_SIZE else ""
+	var slot = i if i < Cards.SITE_COUNT else cards.links.find(i)
+	if slot < 0 or cards.sources[slot] < 0:
+		return ""
+	return terrain[cards.sources[slot]]
 
 
 func site(i):
@@ -138,8 +148,14 @@ func site(i):
 func options_at(i):
 	if i < 0 or i >= BOARD_SIZE:
 		return []
-	if card_mode and i < cards.SITE_COUNT:
-		return []
+	if card_mode:
+		if i < Cards.SITE_COUNT:
+			return []
+		var choices = []
+		for b in OPTIONS[0]:
+			if cards.source_for(self, b, i) >= 0:
+				choices.append(b)
+		return choices + OPTIONS[1] + OPTIONS[2]
 	return site(i).get("options", []) if i < MOUNTAIN_SIZE else OPTIONS[row_of(i)]
 
 
@@ -183,8 +199,14 @@ func site_effect(i):
 
 
 func site_label(i):
-	if card_mode and i < MOUNTAIN_SIZE:
-		return "采集建筑 %d  /  %s" % [1 + i % cards.SITE_COUNT, site_name(i)]
+	if card_mode:
+		if i < Cards.SITE_COUNT:
+			return "资源区 %d" % (i + 1)
+		var label = "建筑区 %02d" % (i - Cards.SITE_COUNT + 1)
+		var slot = cards.links.find(i)
+		if slot >= 0:
+			label += "  /  资源 %d · %s" % [slot + 1, site_name(i)]
+		return label
 	var text = "%s · 第 %d 格" % [ROWS[row_of(i)][0], i - row_start(row_of(i)) + 1]
 	if i < MOUNTAIN_SIZE:
 		text += "  /  " + terrain[i]
@@ -290,7 +312,7 @@ func worker_bonus(i):
 # 食堂每月把有限份熟食分给两只小妖。多座食堂的份数相加。
 func shared_meals():
 	var total = 0
-	for i in range(row_start(1), row_start(2)):
+	for i in BOARD_SIZE:
 		if buildings[i] == "食堂":
 			total += tiers[i] + 1 + worker_bonus(i)
 	return total
@@ -328,10 +350,12 @@ func describe(b, tier = 0, bonus = 0):
 func move_error(source, target):
 	if source < 0 or target < 0 or source >= BOARD_SIZE or target >= BOARD_SIZE:
 		return "请选择棋盘内的地块。"
-	if not buildings[source] or source == target or row_of(source) != row_of(target):
+	if not buildings[source] or source == target:
+		return "请选择另一处建筑格。"
+	if card_mode:
+		return "建筑只能在建筑区移动。" if target < Cards.SITE_COUNT else ""
+	if row_of(source) != row_of(target):
 		return "请在同一区域选择其他格子。"
-	if card_mode and target < MOUNTAIN_SIZE and not options_at(target):
-		return "请选择已有对应资源的采集建筑格。"
 	if buildings[source] not in options_at(target):
 		return "%s无法迁入%s。" % [buildings[source], site_name(target)]
 	if buildings[target] and buildings[target] not in options_at(source):
@@ -350,6 +374,11 @@ func move_building(source, target):
 		var other = items[target]
 		items[target] = items[source]
 		items[source] = other
+	for slot in Cards.SITE_COUNT:
+		if cards.links[slot] == source:
+			cards.links[slot] = target
+		elif cards.links[slot] == target:
+			cards.links[slot] = source
 	if cards.guest_plot == source:
 		cards.guest_plot = target
 	elif cards.guest_plot == target:
@@ -371,7 +400,7 @@ func logging_reserve(excluded = -1):
 
 func building_reserve_error(b, cost, excluded = -1):
 	var wood = cost.get("木材", 0)
-	if b != "伐木场" and wood and stock["木材"] - wood < logging_reserve(excluded):
+	if b != "伐木场" and stock["木材"] - wood < logging_reserve(excluded):
 		return "需为伐木场留出 %d 木材。" % BUILD_COST
 	return ""
 
@@ -456,6 +485,8 @@ func _construct(i, b, cost, prepaid = false):
 				stock[key] += cost[key]
 		message = error
 		return false
+	if card_mode:
+		cards.bind_source(i, cards.source_for(self, b, i))
 	if cards.guest_plot == i:
 		cards.recall()
 	if not old:
@@ -525,8 +556,10 @@ func demolish(i):
 	for key in preview.refund:
 		stock[key] += preview.refund[key]
 	message = "已拆除%s。" % buildings[i]
-	if i < MOUNTAIN_SIZE:
+	if site_name(i):
 		message += "%s 已保留，可重新开发。" % site_name(i)
+	if card_mode:
+		cards.bind_source(i, -1)
 	if id >= 0:
 		message += "%s 已回到手牌。" % YAO[kinds[id]]
 	if cards.guest_plot == i:

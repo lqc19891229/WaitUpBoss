@@ -33,7 +33,7 @@ func count(g, order, key, preview = null):
 		"拥有":
 			match key:
 				"采集建筑":
-					return g.MOUNTAIN_SIZE - g.buildings.slice(0, g.MOUNTAIN_SIZE).count("")
+					return g.buildings.filter(func(b): return b in g.OPTIONS[0]).size()
 				"二级及以上":
 					return g.tiers.count(1) + g.tiers.count(2)
 				"三级建筑":

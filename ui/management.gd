@@ -22,6 +22,8 @@ func layout(g, i):
 		buttons["美酒招募"] = Rect2(434, footer + 121, 166, 49)
 	elif b in Recipes.BUILDINGS:
 		buttons["生产配方"] = Rect2(278, footer + 121, 196, 49)
+		if g.card_mode and b in g.OPTIONS[0]:
+			buttons["更换资源"] = Rect2(490, footer + 121, 166, 49)
 	if g.tiers[i] < g.UPGRADE_COST.size():
 		buttons["升级"] = Rect2(1104, footer + 31, 218, 54)
 	buttons["移动建筑"] = Rect2(835, footer + 121, 154, 49)
@@ -62,7 +64,9 @@ func hint(g, i):
 	var b = g.buildings[i]
 	if b in g.HELPERS:
 		return hint_for_helper(g, b)
-	if i < g.MOUNTAIN_SIZE:
+	if g.card_mode and b in g.OPTIONS[0]:
+		return g.site_effect(i) + "  ·  移动保留资源点。点「更换资源」可改用其他空闲资源点。"
+	if not g.card_mode and i < g.MOUNTAIN_SIZE:
 		return "%s  ·  可建%s。拆除或搬迁后保留地形。" % [g.site_effect(i), "、".join(g.options_at(i))]
 	var plan = g.production.plans[i]
 	var detail = "按优先级生产"
@@ -83,7 +87,7 @@ func draw(ui):
 	var b = g.buildings[i]
 	var tier = g.tiers[i]
 	var bonus = g.worker_bonus(i)
-	var row = g.row_of(i)
+	var row = g.category(i)
 	var full = tier == g.UPGRADE_COST.size()
 	var left = tier - 1 if full else tier
 	var right = left + 1
@@ -163,7 +167,7 @@ func draw_demolition(ui):
 	ui.box(Rect2(442, 262, 716, 306), "193b3d", 20, "977e53", 2)
 	ui.mid(460, 315, 680, "拆除 %d 级%s？" % [g.tiers[i] + 1, g.buildings[i]], 29, ui.GOLD, true)
 	ui.mid(460, 368, 680, refund + "  ·  实际投入的 50%，逐项向下取整", 19, ui.PAPER)
-	var detail = "清空本格及其设置。" if i >= g.MOUNTAIN_SIZE else "保留%s，清除建筑及设置。" % g.site_name(i)
+	var detail = "清空本格及其设置。" if not g.site_name(i) else "保留%s，清除建筑及设置。" % g.site_name(i)
 	if g.cards.guest_plot == i:
 		detail += "帮工牌和出牌次数将退回。"
 	elif g.slots[i] >= 0:

@@ -12,7 +12,7 @@ var edible = {"熟食": true, "野果": true, "粮食": true}
 var protect_meals = true
 # 开工前检查库存，独立于配方扣款后的最低保留量。
 var stop_below = {"粮食": 0, "木材": 0}
-# 上回合短缺只影响这回合的工坊。后山不受短缺影响。
+# 上回合短缺只影响这回合的工坊。采集不受短缺影响。
 var penalty = 0
 
 
@@ -208,8 +208,8 @@ func upkeep(game, stock, possible, due, mouths):
 	stock["木材"] -= result.wood
 	stock["木炭"] -= result.coal
 	result.next_penalty = int(result.fed < mouths) + int(result.fuel < due)
-	# 按村落从左到右处理，每馆每月至多用药一次，不补发物资。
-	for i in range(game.row_start(1), game.row_start(2)):
+	# 按建筑格编号处理，每馆每月至多用药一次，不补发物资。
+	for i in game.BOARD_SIZE:
 		if not result.next_penalty:
 			break
 		if game.buildings[i] != "医馆":
@@ -236,7 +236,12 @@ func simulate(game):
 	var yields = []
 	for row in game.ROWS:
 		yields.append({})
-	# 依格号先采集后加工，同月可以用刚入库的原料。
+	# 先采集再加工，同类按建筑格编号。建筑搬迁不改变生产阶段。
+	var producers = []
+	for category in [0, 2]:
+		for i in plans.size():
+			if plans[i] and game.category(i) == category:
+				producers.append(i)
 	var stopped = game.locked()
 	var emergency = "" if stopped else emergency_resource(game)
 	var gathered = false
@@ -246,9 +251,7 @@ func simulate(game):
 		gathered = true
 
 	var wood_floor = game.logging_reserve()
-	for i in plans.size():
-		if not plans[i]:
-			continue
+	for i in producers:
 		if stopped:
 			details[i] = {"status": "结算结束", "key": "", "amount": 0, "extra": "", "reasons": {}}
 			continue
@@ -262,7 +265,7 @@ func simulate(game):
 		apply_batch(stock, step.key, step)
 		fired.append(i)
 		var product = Recipes.BOOK[step.key].product
-		var output = yields[game.row_of(i)]
+		var output = yields[game.category(i)]
 		output[product] = output.get(product, 0) + step.amount
 		# 仅主产物实际入库后才有副产物。副产物达标时不阻塞主产物。
 		var extra = game.extra_product(i)

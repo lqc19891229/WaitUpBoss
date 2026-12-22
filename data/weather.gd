@@ -34,18 +34,18 @@ const RULES = {
 	"暴雪": {"tier": 2, "season": 3, "fuel": 2},
 
 	"天雷降世": {"tier": 3, "effect": "所有工坊 −1", "group": WORKSHOPS},
-	"遮天蔽日": {"tier": 3, "effect": "后山 −1", "group": MOUNTAIN},
+	"遮天蔽日": {"tier": 3, "effect": "采集 −1", "group": MOUNTAIN},
 	"天火焚山": {"tier": 3, "season": 1, "effect": "伐木 −2、需热 +1", "output": {"伐木场": -2}, "fuel": 1},
 	"灵气紊乱": {"tier": 3, "effect": "厨房 −1", "output": {"简易厨房": -1, "大厨房": -1}},
 	"腐蚀酸雨": {"tier": 3, "season": 0, "effect": "板、砖、桶 −1", "products": ["木板", "石砖", "木桶"]},
 
 	"九天雷劫": {"tier": 4, "effect": "工坊 −1、需热 +1", "fuel": 1, "group": WORKSHOPS},
-	"千里冰封": {"tier": 4, "season": 3, "effect": "后山 −1、需热 +2", "group": MOUNTAIN, "fuel": 2},
+	"千里冰封": {"tier": 4, "season": 3, "effect": "采集 −1、需热 +2", "group": MOUNTAIN, "fuel": 2},
 	"天狗食日": {"tier": 4, "effect": "稻田、果园 −2", "output": {"稻田": -2, "果园": -2}},
 	"天地异变": {"tier": 4, "effect": "所有生产 −1", "group": PRODUCERS},
 	"三昧真火": {"tier": 4, "effect": "需热 +3、口粮 +2", "fuel": 3, "food": 2}
 }
-const FINAL = ["后山 −1", "后山、工坊 −1", "后山、工坊 −1，口粮 +2"]
+const FINAL = ["采集 −1", "采集、工坊 −1", "采集、工坊 −1，口粮 +2"]
 
 
 static func rates(alert):
