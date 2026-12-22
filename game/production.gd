@@ -177,7 +177,7 @@ func emergency_resource(game):
 	if "伐木场" not in game.buildings and game.stock["木材"] < game.BUILD_COST:
 		return "木材"
 	if "果园" not in game.buildings and "稻田" not in game.buildings:
-		if game.stock["野果"] + game.stock["粮食"] < game.FOOD:
+		if game.stock["野果"] + game.stock["粮食"] < game.EMERGENCY_FOOD:
 			return "野果"
 	return ""
 

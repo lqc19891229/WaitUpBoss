@@ -124,7 +124,7 @@ func test_safeguards():
 
 	g = Fixture.village()
 	supply(g)
-	check(g.build(9, "招妖幡"), "banner setup")
+	check(g.build(9, "医馆"), "service setup")
 	g.stock["木板"] = 1000
 	g.stock["野果"] = 111
 	check(g.build(9, "简陋住房") and g.stock["木板"] == 998, "convert with large inventory")

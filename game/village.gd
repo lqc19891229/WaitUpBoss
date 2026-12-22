@@ -17,9 +17,9 @@ const SOURCES = {
 	"木材": "在松树林建伐木场", "石材": "在岩石群建采石场",
 	"木板": "用简易工坊或锯木坊加工木材", "石砖": "用简易工坊或石匠坊加工石材"
 }
-const WINE = 2
 const BASE_POP = 6
-const FOOD = 5
+const QUARTERLY_YAO = 4
+const EMERGENCY_FOOD = 5
 const RESOURCES = [
 	"木材", "石材", "木板", "石砖", "木桶", "灵草",
 	"野果", "粮食", "熟食", "酒水",
@@ -32,7 +32,6 @@ const Recipes = preload("res://data/recipes.gd")
 const Production = preload("res://game/production.gd")
 const Morale = preload("res://game/morale.gd")
 const BEDS = [2, 4, 6]
-const PICKS = [2, 3, 3]
 const Orders = preload("res://game/orders.gd")
 const Profile = preload("res://game/king_profile.gd")
 const VOICE = ["小的们，选一道任务吧！", "有了根基，先顾好口粮。", "该为村子添砖加瓦了。", "好！让村子更兴旺些。", "只剩最后一道任务了！", "哈哈哈，本王回来了！"]
@@ -59,7 +58,7 @@ var kinds = [0, 1, 2, 3]
 var hand = [0, 1, 2, 3]
 var visitors = [4, 5, 6, 7]
 var waiting = []
-var candidates = []
+var last_arrival_quarter = 0
 var alert = Alert.new()
 var orders
 var profile
@@ -365,8 +364,6 @@ func describe(b, tier = 0, bonus = 0):
 			return "每月 %d 熟食可分餐" % (tier + 1 + bonus)
 		"医馆":
 			return "%d 药抵 %d 减产" % [MEDICINE_COST[tier], 1 + bonus]
-		"招妖幡":
-			return "%d 食物 · %d 选 1" % [FOOD, PICKS[tier] + bonus]
 	var key = Recipes.available(b, tier)[0]
 	var cal = calendar()
 	return Recipes.label(key, tier, bonus + output_bonus(b, cal) + Recipes.weather_bonus(key, cal.weather))
@@ -463,6 +460,20 @@ func build(i, b):
 	return _construct(i, b, build_cost(b))
 
 
+func place_random(i, b):
+	if locked() or not cards.can_place(self, b, i) or not Buildings.is_random(b):
+		message = "请选择可放置该建筑的空格。"
+		return false
+	if cards.random_count(b) <= 0:
+		message = "没有%s建筑卡。" % b
+		return false
+	var price = build_cost(b)
+	if not can_afford(price):
+		message = "需要 " + material_label(price)
+		return false
+	return _construct(i, b, price)
+
+
 func place_crafted(i):
 	if not card_mode or not cards.has_building():
 		return false
@@ -520,8 +531,6 @@ func _construct(i, b, cost, prepaid = false):
 	message = ("已改建为%s。" if old else "已建%s。") % b
 	if slots[i] >= 0:
 		message += "%s 已留在岗位。" % YAO[kinds[slots[i]]]
-	elif b == "招妖幡":
-		message += "点招妖幡招募小妖。"
 	elif b not in HELPERS:
 		message += "派小妖入驻即可开工。"
 	settle_waiting()
@@ -667,61 +676,24 @@ func settle_waiting():
 		message += " %s 已入村。" % YAO[kind]
 
 
-func recruitment_error(i, with_wine = false):
-	if locked() or i < 0 or i >= slots.size() or buildings[i] != "招妖幡":
-		return "需要先建招妖幡。"
-	if kinds.size() >= pop_limit():
-		return "人口已满，先建造或升级住房。"
-	if stock["粮食"] + stock["野果"] < FOOD:
-		return "需 5 粮食或野果，可混用。"
-	if with_wine and stock["酒水"] < WINE:
-		return "还需 %d 酒水" % (WINE - stock["酒水"])
-	return ""
-
-
-func offer(i, with_wine = false):
-	if locked():
+# 每完成一个季度抽四张独立小妖牌；同地图种子和季序可复现，允许同族重复。
+# 超出床位者进入待入村手牌；不参与岗位、口粮、士气或警戒，直到实际入村。
+func quarterly_arrivals():
+	var quarter = int(turns / Seasons.MONTHS)
+	if turns % Seasons.MONTHS != 0 or quarter <= last_arrival_quarter or locked():
 		return []
-	var error = recruitment_error(i, with_wine)
-	if error:
-		message = error
-		return []
-	# 同一批候选保留到招募成功，取消后不可反复免费重抽。
-	if candidates.is_empty():
-		var ordinary = [0, 1, 2, 3]
-		var rare = [4, 5, 6, 7]
-		ordinary.shuffle()
-		rare.shuffle()
-		candidates = ordinary + rare
-	var count = PICKS[tiers[i]] + worker_bonus(i)
-	if with_wine:
-		return candidates.slice(4, 4 + count)
-	var result = candidates.slice(0, count)
-	if tiers[i] == 2:
-		result[-1] = candidates[4]
-	return result
-
-
-func payment(fruit_first, with_wine = false):
-	var fruit = mini(FOOD, stock["野果"]) if fruit_first else maxi(0, FOOD - stock["粮食"])
-	var cost = {"野果": fruit, "粮食": FOOD - fruit}
-	if with_wine:
-		cost["酒水"] = WINE
-	return cost
-
-
-func recruit(i, kind, fruit_first = false, with_wine = false):
-	if kind not in offer(i, with_wine):
-		return false
-	var cost = payment(fruit_first, with_wine)
-	for k in cost:
-		stock[k] -= cost[k]
-	add_unit(kind)
-	candidates.clear()
-	message = "%s 加入村庄，消耗 %d 粮食、%d 野果。" % [YAO[kind], cost["粮食"], cost["野果"]]
-	if with_wine:
-		message += "另用 %d 酒水。" % WINE
-	return true
+	last_arrival_quarter = quarter
+	var rng = RandomNumberGenerator.new()
+	rng.seed = hash(["quarterly_yao", map_seed, quarter])
+	var arrivals = []
+	for i in QUARTERLY_YAO:
+		arrivals.append(rng.randi_range(0, YAO.size() - 1))
+	waiting.append_array(arrivals)
+	message += "  ·  新季获得 %d 张小妖牌" % QUARTERLY_YAO
+	settle_waiting()
+	if waiting:
+		message += " · %d 张待入村" % waiting.size()
+	return arrivals
 
 
 func simulate():
@@ -752,8 +724,6 @@ func end_turn():
 	trade.after_month(turns)
 	if result.alert_gain:
 		alert.record("季度", result.alert_gain, turns)
-	if turns % Seasons.MONTHS == 0 and not alert.besieged():
-		forecast_alerts[turns / Seasons.MONTHS + 1] = alert.value
 	message = "%s  ·  口粮 %d/%d  ·  篝火 %d/%d 热力  |  %s" % [
 		result.calendar.date, needs.fed, needs.need, needs.fuel, needs.due, result.label
 	]
@@ -774,6 +744,11 @@ func end_turn():
 	if leaving:
 		message += "  ·  %s因士气低落离村" % "、".join(leaving)
 		settle_waiting()
+	# 旧预建村庄仅用于固定人口的经济回归；正式卡牌局在换季后发牌。
+	if card_mode:
+		quarterly_arrivals()
+	if turns % Seasons.MONTHS == 0 and not alert.besieged():
+		forecast_alerts[turns / Seasons.MONTHS + 1] = alert.value
 	cards.deal(self)
 	if won():
 		profile.record_win()

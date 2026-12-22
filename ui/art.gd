@@ -231,13 +231,6 @@ func wheat(x, y):
 
 
 func hut(x, y, row, building):
-	if building == "招妖幡":
-		line(x - 19, y + 23, x - 19, y - 27, GOLD, 4)
-		line(x - 23, y - 20, x + 23, y - 20, GOLD, 3)
-		poly(x, y, [-14, -18, 18, -18, 18, 23, 2, 14, -14, 23], "cc6240")
-		mid(x - 14, y - 2, 32, "妖", 20, PAPER, true)
-		dot(x - 19, y - 28, 4, GOLD)
-		return
 	if building == "稻田":
 		poly(x, y, [-32, 12, 0, -4, 32, 12, 0, 26], "a66b40")
 		for j in [-1, 0, 1]:

@@ -250,7 +250,7 @@ func test_emergency():
 	g.production.edible["野果"] = false
 	for i in 5:
 		g.end_turn()
-	check(g.stock["野果"] == 5 and not g.simulate().gathered, "forage up to recruitment cost")
+	check(g.stock["野果"] == 5 and not g.simulate().gathered, "forage up to emergency food floor")
 
 
 func test_fallback():

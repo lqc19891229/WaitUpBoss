@@ -300,7 +300,7 @@ func test_zones():
 	for b in g.Buildings.RANDOM_PRICES:
 		d.grant_random(b, 2)
 	for i in range(d.SITE_COUNT, g.BOARD_SIZE):
-		check(g.options_at(i).size() == 22, "all compatible building types at any position")
+		check(g.options_at(i).size() == 21, "all compatible building types at any position")
 		for category in g.OPTIONS:
 			for b in category:
 				check(d.can_place(g, b, i) == (b in g.options_at(i)), "compatible placement %d %s" % [i, b])
@@ -344,7 +344,7 @@ func test_zone_ui(ui):
 	for i in chosen.size():
 		g.cards.play(g, chosen[i], i)
 	ui.click(ui.tile(23).get_center())
-	check(ui.choices.size() == 10, "all ten basic choices")
+	check(ui.choices.size() == 9, "all nine basic choices")
 	for j in ui.choices.size():
 		var cell = ui.choice_rect(j)
 		check(cell.end.y < 658 and cell.end.x < 1475, "choices fit above footer")
@@ -393,11 +393,12 @@ func drag(ui, from, to):
 func test_random_card_ui(ui):
 	ui.game = Village.new(164, true)
 	ui.dismiss()
+	ui.monthly.reset()
+	ui.page = 0
 	var g = ui.game
 	var d = g.cards
 	var shop = g.trade
 	var b = shop.offers[0]
-	var entry = ui.monthly.rect(d.BUILDING).get_center()
 	g.stock["木材"] = 30
 	ui.click(ui.market.ENTRY.get_center())
 	ui.queue_redraw()
@@ -411,26 +412,27 @@ func test_random_card_ui(ui):
 	check(d.random_count(b) == 1 and g.stock["铜钱"] == 0 and g.stock["木材"] == 30, "merchant grants card, leaves materials")
 	check(not ui.market.controls.has(["card", b]), "sold out until next visit")
 	ui.click(ui.market.controls[["close"]].get_center())
-	ui.click(entry)
-	check(ui.dialog == "build" and ui.catalog.section == 1 and ui.choices == [b], "building pack opens held random cards")
-	ui.click(ui.choice_rect(0).get_center())
-	check(d.has_building() and d.hand[d.BUILDING].random and not d.random_count(b) and g.stock["木材"] == 26, "reserve card and pay building material")
+	ui.click(ui.monthly.filter_rect(2).get_center())
+	var entry = ui.monthly.find_rect(ui, "random", "name", b).get_center()
+	check(ui.monthly.at(ui, entry).get("name") == b, "actual random card appears in hand")
 	await drag(ui, entry, ui.tile(0).get_center())
-	check(d.has_building() and not g.buildings[0], "invalid placement preserves card")
-	mouse(ui, entry, true, MOUSE_BUTTON_RIGHT)
-	check(d.random_count(b) == 1 and not d.has_building() and g.stock["木材"] == 30, "cancel returns both card and material")
-	ui.click(entry)
-	ui.click(ui.choice_rect(0).get_center())
+	check(d.random_count(b) == 1 and not g.buildings[0] and g.stock["木材"] == 30, "invalid placement preserves card")
+	g.production.reserve["木材"] = 29
 	await drag(ui, entry, ui.tile(17).get_center())
-	check(g.buildings[17] == b and not d.random_count(b) and not d.has_building() and g.stock["木材"] == 26, "place once, no double payment")
+	check(ui.dialog == "spend" and d.random_count(b) == 1, "random placement protects reserved materials")
+	ui.click(ui.CANCEL.get_center())
+	check(d.random_count(b) == 1 and not g.buildings[17] and g.stock["木材"] == 30, "cancel preserves card and materials")
+	g.production.reserve["木材"] = 0
+	await drag(ui, entry, ui.tile(17).get_center())
+	check(g.buildings[17] == b and not d.random_count(b) and not d.has_building() and g.stock["木材"] == 26, "direct play charges once")
 	check(g.demolish(17) and not d.random_count(b) and not d.craft(g, b), "demolish cannot recover one-use card")
-	# 同名卡可重复持有，并在直接改建与待建流程中各消耗一张。
 	d.grant_random(b, 2)
+	check(ui.monthly.filtered(g).size() == 2, "two separate copies in hand")
 	check(build_card(g, b, 18) and d.random_count(b) == 1, "first copy")
 	check(build_card(g, b, 19) and d.random_total() == 0, "second copy")
 	check(not d.craft(g, b), "no third copy")
 	ui.restart_game()
-	check(ui.game.cards.random_total() == 0, "restart clears card pack")
+	check(ui.game.cards.random_total() == 0 and ui.monthly.filter == 0, "restart clears cards and filter")
 
 
 func run():
@@ -463,12 +465,11 @@ func run():
 	for i in g.BOARD_SIZE:
 		check(not ui.tile(i).intersects(ui.orders_panel.ENTRY) and not ui.tile(i).intersects(ui.HAND), "board separate from task button and hand")
 	var site = ui.tile(8).get_center()
-	var build = ui.monthly.rect(d.BUILDING).get_center()
-	var resource = ui.monthly.rect(g.terrain.find("松树林")).get_center()
-	for i in 9:
+	var resource = ui.monthly.find_rect(ui, "resource", "index", g.terrain.find("松树林")).get_center()
+	check(ui.monthly.visible(ui).size() == 12, "eight resource and four resident cards in unified hand")
+	for i in 12:
 		for j in i:
-			check(not ui.monthly.rect(i).intersects(ui.monthly.rect(j)), "distinct hand cards")
-		check(not ui.card(0).intersects(ui.monthly.rect(i)), "separate residents")
+			check(not ui.monthly.slot_rect(i).intersects(ui.monthly.slot_rect(j)), "independent poker-style card hit regions")
 	await drag(ui, resource, ui.STOCK_BAR.get_center())
 	check(g.stock["木材"] == 12 and d.sources.count(-1) == 8, "no direct stock gain")
 	ui.click(site)
@@ -487,13 +488,12 @@ func run():
 	check(ui.dialog == "spend", "confirm before consuming protected inventory")
 	ui.click(ui.CANCEL.get_center())
 	check(g.stock["木材"] == 12 and not d.has_building(), "free cancel")
-	ui.click(build)
-	check(ui.dialog == "catalog", "recipe entry")
-	ui.queue_redraw()
-	await process_frame
-	ui.click(ui.catalog.CRAFT.get_center())
+	ui.click(ui.BUILD_ENTRY.get_center())
+	check(ui.dialog == "build" and ui.catalog.section == 0, "independent base building button")
+	ui.click(ui.choice_rect(ui.choices.find("伐木场")).get_center())
 	ui.click(ui.CONFIRM.get_center())
 	check(g.stock["木材"] == 9 and d.has_building() and not g.buildings[8], "paid but not placed")
+	var build = ui.monthly.find_rect(ui, "paid", "index", d.BUILDING).get_center()
 	await drag(ui, build, ui.tile(0).get_center())
 	check(d.has_building() and not g.buildings[0], "no building on source")
 	mouse(ui, build, true, MOUSE_BUTTON_RIGHT)
@@ -501,6 +501,7 @@ func run():
 	g.production.reserve["木材"] = 0
 	ui.click(site)
 	ui.click(ui.choice_rect(0).get_center())
+	build = ui.monthly.find_rect(ui, "paid", "index", d.BUILDING).get_center()
 	await drag(ui, build, site)
 	check(g.buildings[8] == "伐木场" and g.stock["木材"] == 9, "drag building")
 	await drag(ui, ui.card(0).get_center(), ui.job_rect(8).get_center())
@@ -509,7 +510,7 @@ func run():
 	check(g.slots[8] == -1 and 0 in g.hand, "recall")
 	ui.click(ui.tile(17).get_center())
 	ui.click(ui.choice_rect(ui.choices.find("简易厨房")).get_center())
-	ui.click(build)
+	ui.click(ui.monthly.find_rect(ui, "paid", "index", d.BUILDING).get_center())
 	ui.click(ui.tile(17).get_center())
 	check(g.buildings[17] == "简易厨房", "click placement")
 	ui.click(ui.card(g.hand.find(0)).get_center())
@@ -519,9 +520,9 @@ func run():
 	await process_frame
 	check(g.turns == 1 and g.site_name(8) == "松树林" and d.hand.size() == 8 and g.slots[8] == 0, "new month")
 	ui.restart_game()
-	ui.click(ui.monthly.rect(0).get_center())
+	ui.click(ui.monthly.find_rect(ui, "resource", "index", 0).get_center())
 	mouse(ui, site, true, MOUSE_BUTTON_RIGHT)
-	check(ui.monthly.selected == -1 and ui.game.cards.sources.count(-1) == 8 and not ui.game.cards.has_building(), "reset and cancel")
+	check(ui.monthly.selected.is_empty() and ui.game.cards.sources.count(-1) == 8 and not ui.game.cards.has_building(), "reset and cancel")
 	await test_random_card_ui(ui)
 	ui.queue_free()
 	await process_frame

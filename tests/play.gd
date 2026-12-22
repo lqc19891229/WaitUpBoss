@@ -95,37 +95,12 @@ func test_board():
 	check(g.stock["粮食"] == 11 and g.stock["石砖"] == 0, "field upgrades")
 
 
-func test_recruit():
+func test_housing():
 	var g = Fixture.village()
-	g.stock["木板"] = 3
-	check(g.build(9, "招妖幡"), "banner")
-	check(g.offer(9).is_empty(), "not enough food")
-	g.stock["野果"] = 6
-	g.stock["粮食"] = 7
-	check(g.payment(true)["野果"] == 5 and g.payment(false)["粮食"] == 5, "choose priority")
-	g.stock["野果"] = 3
-	g.stock["粮食"] = 3
-	var offer = g.offer(9)
-	check(offer.size() == 2 and offer == g.offer(9), "stable choices")
-	check(not g.recruit(9, 7) and g.stock["粮食"] == 3, "reject forged choice")
-	check(g.recruit(9, offer[0]) and g.stock["粮食"] == 0 and g.stock["野果"] == 1, "mixed cost")
-	var kind = g.kinds[4]
-	g.move_unit(4, 0)
-	g.move_unit(kind, 1)
-	check(g.slots[0] == 4 and g.slots[1] == kind, "duplicates are independent")
-	g.stock["野果"] = 8
-	g.stock["木板"] = 8
-	g.stock["石砖"] = 4
-	g.upgrade(9)
-	check(g.offer(9).size() == 3, "banner level 2")
-	g.upgrade(9)
-	g.move_unit(3, 9)
-	offer = g.offer(9)
-	check(offer.size() == 4 and offer[-1] >= 4, "fox and tier 3")
-	g.recruit(9, offer[-1], true)
-	check(g.kinds.size() == 6 and g.stock["野果"] == 3, "population counts workers and hand")
-	g.stock["粮食"] = 10
-	check(not g.recruit(9, 1) and g.stock["粮食"] == 10, "housing limit")
+	check("招妖幡" not in g.OPTIONS[1] and not g.build(9, "招妖幡"), "retired banner")
+	# Housing continues to protect beds for both task arrivals and quarterly cards.
+	g.add_unit(0)
+	g.add_unit(7)
 	for i in 3:
 		check(Fixture.complete(g), "complete order")
 	check(g.waiting.size() == 3 and g.kinds.size() == 6, "orders at full pop")
@@ -140,12 +115,13 @@ func test_recruit():
 	g.upgrade(10)
 	g.move_unit(1, -1)
 	check(g.pop_limit() == 10 and 1 in g.hand, "recall after upgrade")
-	check(not g.build(10, "招妖幡") and g.buildings[10] == "简陋住房", "keep enough housing")
+	g.stock["石砖"] = 1
+	check(not g.build(10, "医馆") and g.buildings[10] == "简陋住房", "keep enough housing")
 
 
 func run():
 	test_board()
-	test_recruit()
+	test_housing()
 	var ui = Main.new()
 	ui.game = Fixture.village()
 	root.add_child(ui)
@@ -154,72 +130,22 @@ func run():
 	check(ui.game.slots[0] == 0, "drag")
 	mouse(ui, ui.tile(0).get_center(), true, MOUSE_BUTTON_RIGHT)
 	check(ui.game.hand.has(0), "recall")
-	ui.game.stock["木板"] = 3
+	ui.game.stock["木板"] = 10
+	ui.game.stock["石砖"] = 2
 	ui.click(ui.tile(9).get_center())
 	ui.queue_redraw()
 	await process_frame
-	check(ui.choices == ["简陋住房", "招妖幡"], "village build menu")
-	ui.click(ui.choice_rect(ui.choices.find("招妖幡")).get_center())
-	check(ui.game.buildings[9] == "招妖幡", "build via board")
-	ui.click(ui.card(ui.game.hand.find(1)).get_center())
-	ui.click(ui.tile(2).get_center())
-	ui.game.production.edible["粮食"] = false
-	ui.click(ui.row_summary(0).get_center())
-	check(ui.game.turns == 0, "summary does not activate a row")
-	ui.click(ui.END_TURN.get_center())
-	ui.click(ui.END_TURN.get_center())
+	check(ui.choices == ["简陋住房"], "retired banner absent from basic menu")
+	ui.click(ui.choice_rect(0).get_center())
+	check(ui.game.buildings[9] == "简陋住房", "housing via board")
 	ui.click(ui.tile(9).get_center())
-	ui.queue_redraw()
-	await process_frame
-	ui.click(ui.choice_rect(0).get_center())
-	ui.queue_redraw()
-	await process_frame
-	check(ui.dialog == "recruit", "open candidates")
-	var offered = ui.choices
-	ui.click(ui.BACK.get_center())
-	check(ui.game.stock["粮食"] == 10 and not ui.dialog, "free cancel")
-	ui.click(ui.tile(9).get_center())
-	ui.click(ui.choice_rect(0).get_center())
-	check(ui.choices == offered, "retained candidates")
-	ui.click(ui.choice_rect(0).get_center())
-	check(ui.game.stock["粮食"] == 5 and ui.game.kinds.size() == 5, "recruit from board")
-	ui.game.stock["野果"] = 5
-	ui.game.stock["酒水"] = 2
-	ui.game.production.reserve["酒水"] = 1
-	ui.click(ui.tile(9).get_center())
-	ui.click(ui.choice_rect(ui.choices.find("美酒招募")).get_center())
-	check(ui.choices.size() == 2 and ui.choices.min() >= 4, "wine attracts advanced candidates")
-	var advanced = ui.choices
-	ui.click(ui.choice_rect(0).get_center())
-	check(ui.dialog == "spend", "wine reserve warning")
-	ui.click(ui.CANCEL.get_center())
-	check(ui.game.stock["酒水"] == 2 and ui.game.kinds.size() == 5, "cancel wine")
-	ui.click(ui.tile(9).get_center())
-	ui.click(ui.choice_rect(ui.choices.find("美酒招募")).get_center())
-	check(ui.choices == advanced, "stable advanced candidates")
-	ui.click(ui.PAY.get_center())
-	ui.click(ui.choice_rect(0).get_center())
-	ui.click(ui.CONFIRM.get_center())
-	check(
-		(
-			ui.game.kinds[-1] == advanced[0]
-			and ui.game.stock["酒水"] == 0
-			and ui.game.stock["野果"] == 0
-			and ui.game.stock["粮食"] == 5
-		),
-		"wine with fruit first"
-	)
-	ui.game.stock["木板"] = 5
-	ui.game.stock["石砖"] = 1
-	ui.click(ui.tile(10).get_center())
-	ui.click(ui.choice_rect(ui.choices.find("简陋住房")).get_center())
-	ui.click(ui.tile(10).get_center())
 	ui.click(ui.choice_rect(ui.choices.find("升级")).get_center())
 	check(ui.game.pop_limit() == 10, "upgrade via board")
-	for i in 4:
+	# Enough resident cards to reach a second unified hand page.
+	for i in 10:
 		ui.game.add_unit(0)
 	ui.click(ui.PAGE_RIGHT.get_center())
-	check(ui.unit_at(ui.card(0).get_center()) == 9, "paginated hand")
+	check(ui.page == 1 and ui.unit_at(ui.monthly.slot_rect(0).get_center()) == ui.game.hand[12], "paginated hand")
 	ui.click(ui.RESET.get_center())
 	ui.click(ui.CONFIRM.get_center())
 	check(ui.page == 0 and ui.game.kinds.size() == 4, "reset page")

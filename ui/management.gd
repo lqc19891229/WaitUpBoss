@@ -17,10 +17,7 @@ func layout(g, i):
 	top = 450 - (354 + count * 48) / 2
 	footer = top + 154 + count * 48
 	buttons.clear()
-	if b == "招妖幡":
-		buttons["招募"] = Rect2(278, footer + 121, 144, 49)
-		buttons["美酒招募"] = Rect2(434, footer + 121, 166, 49)
-	elif b in Recipes.BUILDINGS:
+	if b in Recipes.BUILDINGS:
 		buttons["生产配方"] = Rect2(278, footer + 121, 196, 49)
 		if g.card_mode and b in g.OPTIONS[0]:
 			buttons["更换资源"] = Rect2(490, footer + 121, 166, 49)
@@ -41,10 +38,7 @@ func effect(g, b, key, tier, bonus):
 			return "%d 级解锁" % (required + 1)
 		var cal = g.calendar()
 		return Recipes.label(key, tier, bonus + g.output_bonus(b, cal) + Recipes.weather_bonus(key, cal.weather))
-	var value = g.describe(b, tier, bonus)
-	if b == "招妖幡" and tier == 2:
-		value += "  ·  保底一位进阶"
-	return value
+	return g.describe(b, tier, bonus)
 
 
 func hint_for_helper(g, b):
@@ -55,8 +49,6 @@ func hint_for_helper(g, b):
 			return "每份分餐熟食可喂饱两只小妖。小鼠精入驻可多分 1 份，多座食堂可叠加。"
 		"医馆":
 			return "缺粮或缺燃料时自动用药一次，白蛇精入驻可多抵 1 点减产。保留的药品不动用。"
-		"招妖幡":
-			return "粮食和野果可以混用。额外支付 %d 酒水，候选全部为进阶小妖。" % g.WINE
 	return ""
 
 
@@ -153,7 +145,7 @@ func draw(ui):
 		elif action == "拆除":
 			fill = "794638" if hover else "4d3734"
 			ink = WARN
-		elif action in ["生产配方", "招募", "美酒招募"]:
+		elif action == "生产配方":
 			ink = JADE
 		ui.box(rect, fill, 9, "52716b" if action != "拆除" else "96604a")
 		ui.mid(rect.position.x, rect.get_center().y, rect.size.x, label, 19, ink)

@@ -15,10 +15,9 @@ const RESET = Rect2(1479, 65, 91, 32)
 const CONFIRM = Rect2(810, 479, 154, 52)
 const CANCEL = Rect2(636, 479, 154, 52)
 const BACK = Rect2(681, 587, 238, 47)
-const PAY = Rect2(570, 500, 460, 52)
-const PAGE_LEFT = Rect2(1300, 692, 64, 48)
-const PAGE_RIGHT = Rect2(1465, 692, 64, 48)
-const PAGE_SIZE = 8
+const PAGE_LEFT = Rect2(1318, 683, 48, 32)
+const PAGE_RIGHT = Rect2(1459, 683, 98, 32)
+const BUILD_ENTRY = Rect2(32, 683, 118, 32)
 const INVENTORY = Rect2(36, 65, 108, 32)
 const FOOD_ENTRY = Rect2(1000, 327, 190, 31)
 const MORALE_ENTRY = Rect2(1232, 563, 310, 39)
@@ -46,8 +45,6 @@ var page = 0
 var dialog = ""
 var plot = -1
 var choices = []
-var fruit_first = false
-var with_wine = false
 var flash = 0.0
 
 
@@ -83,16 +80,9 @@ func job_rect(i):
 
 
 func card(i):
-	var pos = i % PAGE_SIZE
-	var x = 954 + (pos % 4) * 152
-	if game.hand.size() - (i / PAGE_SIZE) * PAGE_SIZE > 4:
-		return Rect2(x, 757 + (pos / 4) * 63, 145, 57)
-	return Rect2(x, 757, 145, 120)
-
-
-func visible_cards():
-	page = clampi(page, 0, maxi(0, game.hand.size() - 1) / PAGE_SIZE)
-	return range(page * PAGE_SIZE, mini(game.hand.size(), (page + 1) * PAGE_SIZE))
+	if i < 0 or i >= game.hand.size():
+		return Rect2()
+	return monthly.find_rect(self, "unit", "id", game.hand[i])
 
 
 func choice_rect(index):
@@ -142,9 +132,9 @@ func dismiss():
 
 
 func unit_at(p):
-	for i in visible_cards():
-		if card(i).has_point(p):
-			return game.hand[i]
+	var c = monthly.at(self, p)
+	if c.get("type") == "unit":
+		return c.id
 	for i in game.slots.size():
 		if job_rect(i).has_point(p) and game.slots[i] >= 0:
 			return game.slots[i]
@@ -159,16 +149,16 @@ func _input(event):
 		dismiss()
 	if event is InputEventMouseMotion:
 		pointer = event.position
-		if (pressed >= 0 or monthly.pressed >= 0) and origin.distance_to(pointer) > 8:
+		if (pressed >= 0 or monthly.is_playable(monthly.pressed)) and origin.distance_to(pointer) > 8:
 			dragging = true
 		queue_redraw()
 	if event is InputEventMouseButton:
 		pointer = event.position
 		if event.button_index == MOUSE_BUTTON_RIGHT and event.pressed:
 			var free = not dialog and moving < 0 and not game.locked()
-			if free and game.cards.has_building() and monthly.rect(game.cards.BUILDING).has_point(pointer):
+			if free and monthly.at(self, pointer).get("type") == "paid":
 				game.cards.refund(game)
-			elif free and monthly.selected < 0 and monthly.pressed < 0:
+			elif free and monthly.selected.is_empty() and monthly.pressed.is_empty():
 				if game.card_mode:
 					for slot in game.cards.SITE_COUNT:
 						if tile(slot).has_point(pointer):
@@ -182,18 +172,18 @@ func _input(event):
 			if event.pressed:
 				origin = pointer
 				if not dialog and moving < 0 and not game.locked():
-					monthly.pressed = monthly.at(game, pointer)
-					if monthly.selected < 0:
+					monthly.pressed = monthly.at(self, pointer)
+					if not monthly.is_playable(monthly.pressed):
 						pressed = unit_at(pointer)
 			else:
-				if dragging and monthly.pressed >= 0:
+				if dragging and monthly.is_playable(monthly.pressed):
 					monthly.play_at(self, monthly.pressed, pointer)
 				elif dragging:
 					drop(pressed, pointer)
 				elif origin.distance_to(pointer) < 9:
 					click(pointer)
 				pressed = -1
-				monthly.pressed = -1
+				monthly.pressed = {}
 				dragging = false
 				queue_redraw()
 
@@ -247,7 +237,14 @@ func craft(b):
 		game.message = reason
 		dismiss()
 		return
-	spend(game.build_cost(b), game.cards.craft.bind(game, b))
+	spend(game.build_cost(b), finish_craft.bind(b))
+
+
+func finish_craft(b):
+	if game.cards.craft(game, b):
+		if monthly.filter not in [0, 2]:
+			monthly.filter = 2
+		page = 0
 
 
 func open_build(i, section = 0):
@@ -301,30 +298,13 @@ func pick(index):
 				"升级":
 					spend(Village.UPGRADE_COST[game.tiers[plot]], game.upgrade.bind(plot))
 					return
-			if action in ["招募", "美酒招募"]:
-				with_wine = action == "美酒招募"
-				choices = game.offer(plot, with_wine)
-				if choices:
-					fruit_first = false
-					dialog = "recruit"
-					return
-		"recruit":
-			spend(
-				game.payment(fruit_first, with_wine),
-				finish_recruit.bind(plot, action, fruit_first, with_wine)
-			)
-			return
 	dismiss()
-
-
-func finish_recruit(i, kind, priority, wine):
-	if game.recruit(i, kind, priority, wine):
-		page = (game.hand.size() - 1) / PAGE_SIZE
 
 
 func restart_game():
 	arena.battle = null
 	game = Village.new(null, true, profile)
+	monthly.reset()
 	flash = 0
 	page = 0
 	dismiss()
@@ -418,8 +398,6 @@ func click(p):
 	if dialog:
 		if dialog != "manage" and BACK.has_point(p):
 			dismiss()
-		elif dialog == "recruit" and PAY.has_point(p):
-			fruit_first = not fruit_first
 		else:
 			for j in choices.size():
 				if choice_rect(j).has_point(p):
@@ -439,18 +417,41 @@ func click(p):
 		return
 	if orders_panel.click(self, p) or game.locked():
 		return
-	if game.card_mode and not game.cards.has_building() and monthly.rect(game.cards.BUILDING).has_point(p):
+	if game.card_mode and BUILD_ENTRY.has_point(p):
 		var free = game.buildings.find("", game.cards.SITE_COUNT)
-		if game.cards.random_total() > 0 and free >= 0:
-			open_build(free, 1)
+		if game.cards.has_building():
+			game.message = "手中已有待建牌，请先摆放或右键退回。"
+			monthly.filter = 2
+			page = 0
+		elif free >= 0:
+			open_build(free, 0)
 		else:
-			catalog.open(self)
+			game.message = "建筑区已满，请先拆除或改建。"
 		return
-	var index = monthly.at(game, p)
-	if index >= 0:
-		monthly.select_card(self, index)
+	for j in monthly.FILTERS.size():
+		if monthly.filter_rect(j).has_point(p):
+			clear_selection()
+			monthly.filter = j
+			page = 0
+			return
+	if PAGE_LEFT.has_point(p) or PAGE_RIGHT.has_point(p):
+		clear_selection()
+		page = clampi(page + (-1 if PAGE_LEFT.has_point(p) else 1), 0, monthly.page_count(game) - 1)
 		return
-	if monthly.selected >= 0:
+	var hand_card = monthly.at(self, p)
+	if monthly.is_playable(hand_card):
+		monthly.select_card(self, hand_card)
+		return
+	if hand_card.get("type") == "waiting":
+		clear_selection()
+		game.message = monthly.hint(game, hand_card)
+		return
+	if hand_card.get("type") == "unit":
+		var change = selected != hand_card.id
+		clear_selection()
+		selected = hand_card.id if change else -1
+		return
+	if monthly.is_playable(monthly.selected):
 		monthly.play_at(self, monthly.selected, p)
 		return
 	if DRILL.has_point(p):
@@ -484,11 +485,6 @@ func click(p):
 				return
 		finish_month()
 		return
-	if game.hand.size() > PAGE_SIZE and (PAGE_LEFT.has_point(p) or PAGE_RIGHT.has_point(p)):
-		page += -1 if PAGE_LEFT.has_point(p) else 1
-		page = clampi(page, 0, (game.hand.size() - 1) / PAGE_SIZE)
-		selected = -1
-		return
 	for i in game.slots.size():
 		var r = tile(i)
 		if r.has_point(p):
@@ -506,7 +502,7 @@ func click(p):
 					game.message = "空地没有岗位，请先合成并放置建筑。"
 					clear_selection()
 				elif game.cards.has_building():
-					monthly.play_at(self, game.cards.BUILDING, p)
+					monthly.play_at(self, {"type": "paid", "index": game.cards.BUILDING, "name": game.cards.hand[game.cards.BUILDING].name}, p)
 				else:
 					open_build(i)
 			elif selected >= 0 and selected != game.slots[i]:
@@ -659,8 +655,6 @@ func _draw():
 		box(CONFIRM, PAPER if CONFIRM.has_point(pointer) else GOLD)
 		mid(636, 505, 154, "取消")
 		mid(810, 505, 154, "确认改接" if switching else "继续使用", 20, INK)
-	elif dialog and dialog not in ["reset", "source"]:
-		draw_dialog()
 	if dialog == "reset":
 		draw_rect(Rect2(0, 0, 1600, 900), Color("091c22cc"))
 		box(Rect2(542, 325, 516, 250), "214244", 20, GOLD)
@@ -859,86 +853,22 @@ func draw_orders(preview):
 
 
 func draw_hand():
-	var cards = visible_cards()
 	var info = game.message
 	if dialog == "source":
 		info = "为%s选择高亮的空闲资源点。右键或 Esc 取消。" % game.buildings[plot]
 	if moving >= 0:
-		info = "移动「%s」 ·  点建筑交换位置，或点空格搬迁。资源关联与岗位保留。Esc 取消。" % game.buildings[moving]
+		info = "移动「%s」 · 点建筑交换位置，或点空格搬迁。资源关联与岗位保留。Esc 取消。" % game.buildings[moving]
 	if selected >= 0:
-		info = Village.YAO[game.kinds[selected]] + "  ·  士气 %d" % game.morale.values[game.kinds[selected]] + "  ·  点建筑指派岗位，点手牌区空白处召回。"
+		info = Village.YAO[game.kinds[selected]] + " · 士气 %d · 点建筑指派岗位，点手牌区空白处召回。" % game.morale.values[game.kinds[selected]]
 	if not dialog and moving < 0 and not game.locked():
-		var index = monthly.pressed if dragging else monthly.selected
-		if index < 0:
-			index = monthly.at(game, pointer)
-		if index >= 0:
-			info = monthly.hint(game, index)
+		var c = monthly.pressed if dragging else monthly.selected
+		if c.is_empty():
+			c = monthly.at(self, pointer)
+		if not c.is_empty():
+			info = monthly.hint(game, c)
 		elif selected < 0 and not dragging:
 			for i in game.BOARD_SIZE:
 				if hovered(tile(i)) and game.buildings[i]:
-					var effect = "  ·  " + game.site_effect(i) if game.site_name(i) else ""
-					info = game.site_label(i) + effect + "  ·  点建筑查看生产与升级，右键召回小妖。"
-	txt(40, 730, 1240, info, 18, PAPER)
-	txt(954, 701, 205, "常驻小妖   ·   待命 %d" % game.hand.size(), 19, GOLD, HORIZONTAL_ALIGNMENT_LEFT, true)
-	if game.hand.size() > PAGE_SIZE:
-		for rect in [PAGE_LEFT, PAGE_RIGHT]:
-			box(rect, "375751" if hovered(rect) else INK, 8, MUTE)
-			mid(
-				rect.position.x,
-				rect.position.y + rect.size.y / 2,
-				rect.size.x,
-				"‹" if rect == PAGE_LEFT else "›",
-				25
-			)
-		mid(1364, 716, 101, "%d / %d" % [page + 1, 1 + (game.hand.size() - 1) / PAGE_SIZE], 17)
-	txt(1160, 701, 130 if game.hand.size() > PAGE_SIZE else 390, "右键召回", 16, MUTE, HORIZONTAL_ALIGNMENT_RIGHT)
-	box(Rect2(944, 748, 624, 138), "19383c", 15, "355351")
-	if game.hand.is_empty():
-		mid(944, 797, 624, "常驻小妖全部在岗", 24, MUTE, true)
-		mid(944, 837, 624, "右键召回，或拖动小妖交换岗位。", 18, MUTE)
-	for i in cards:
-		var r = card(i)
-		var uid = game.hand[i]
-		var id = game.kinds[uid]
-		var x = r.position.x
-		var tone = TONES[game.job_row(id)]
-		var focus = hovered(r) or selected == uid
-		box(r, "fff1d1" if focus else "ead9b6", 12, GOLD if focus else "94794d", 3 if focus else 1)
-		if r.size.y < 100:
-			var y = r.position.y
-			portrait(x + 29, y + 29, id, 20)
-			mid(x + 52, y + 17, 89, Village.YAO[id], 18, INK, true)
-			mid(x + 52, y + 40, 89, "士气 %d" % game.morale.values[id] if game.card_mode else Village.JOB[id] + " +1", 15, INK)
-		else:
-			portrait(x + 72, 791, id, 25)
-			mid(x + 3, 829, 139, Village.YAO[id], 19, INK, true)
-			box(Rect2(x + 6, 844, 133, 27), INK, 6)
-			mid(x + 6, 857, 133, ("%s +1 · %d" % [Village.JOB[id], game.morale.values[id]]) if game.card_mode else Village.JOB[id] + " +1", 14, tone)
-
-
-func draw_dialog():
-	draw_rect(Rect2(0, 0, 1600, 900), Color("081a20d9"))
-	box(Rect2(198, 201, 1204, 459), "1c3c3d", 20, "967b50", 2)
-	var title = "美酒招募   /   选择一位进阶小妖" if with_wine else "招妖幡   /   选择一位新伙伴"
-	mid(300, 250, 1000, title, 28, GOLD, true)
-	for j in choices.size():
-		var action = choices[j]
-		var r = choice_rect(j)
-		var x = r.position.x
-		var focus = r.has_point(pointer)
-		box(r, "385b50" if focus else "122e33", 13, GOLD if focus else "54736a", 2)
-		if action >= 4:
-			txt(x + 12, 320, 48, "进阶", 16, GOLD)
-		portrait(x + 108, 352, action, 36)
-		mid(x + 8, 410, 200, Village.YAO[action], 23, PAPER, true)
-		mid(x + 8, 448, 200, game.specialty(action), 17, MUTE)
-	var pay = game.payment(fruit_first, with_wine)
-	box(PAY, "3a5f54" if PAY.has_point(pointer) else INK, 9, "719586")
-	var ingredients = "%d 粮食 + %d 野果" % [pay["粮食"], pay["野果"]]
-	if with_wine:
-		ingredients += " + %d 酒水" % pay["酒水"]
-	mid(570, 526, 460, ingredients + "   /   点击切换优先项", 18, PAPER)
-	if not game.alert.besieged():
-		mid(380, 564, 840, "小妖入村，警戒 +1", 17, GOLD)
-	box(BACK, "43655c" if BACK.has_point(pointer) else "2e504d", 10)
-	mid(681, 610, 238, "取消    Esc", 18)
+					var effect = " · " + game.site_effect(i) if game.site_name(i) else ""
+					info = game.site_label(i) + effect + " · 点建筑查看生产与升级，右键召回小妖。"
+	txt(40, 732, 1518, info, 18, PAPER)

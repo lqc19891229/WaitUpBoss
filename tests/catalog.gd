@@ -42,7 +42,7 @@ func test_openings():
 					check(g.Buildings.group(b, g.cards) == 0, "basic " + b)
 		for b in g.trade.offers:
 			seen[b] = true
-		check(basic == 14 and random == 12 and g.trade.deck.size() == 9 and g.trade.offers.size() == 3, "two building categories")
+		check(basic == 13 and random == 12 and g.trade.deck.size() == 9 and g.trade.offers.size() == 3, "two building categories")
 	check(seen.size() == 9, "all random cards can appear")
 
 
@@ -108,7 +108,7 @@ func test_guide():
 			visited[b] = true
 			await process_frame
 	ui.click(guide.CLOSE.get_center())
-	check(not ui.dialog and visited.size() == 26 and before == g.stock, "read-only guide")
+	check(not ui.dialog and visited.size() == 25 and before == g.stock, "read-only guide")
 	ui.click(ui.tile(14).get_center())
 	check(ui.choices == ["简易厨房", "简易工坊"], "basic tab")
 	ui.click(guide.tab_rect(1).get_center())
