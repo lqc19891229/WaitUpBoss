@@ -63,6 +63,7 @@ var message = ""
 var active = []
 var production
 var trade
+var cards = preload("res://game/monthly_cards.gd").new()
 
 
 func _init(seed_value = null):
@@ -73,7 +74,7 @@ func _init(seed_value = null):
 	opening[terrain.find("松树林")] = "伐木场"
 	var food = Terrain.SITES[landscape.food].options[0]
 	opening[terrain.find(landscape.food)] = food
-	message = "本局有%s。先派去伐木场、%s和简易厨房。建采石场，再用简易工坊制作木板和石砖。" % [landscape.food, food]
+	message = "试试把采石场牌放到岩石群，再派黑熊精帮工。常驻小妖可去伐木场、%s和简易厨房。" % food
 	for key in RESOURCES:
 		stock[key] = 0
 	stock["木材"] = 3
@@ -89,6 +90,7 @@ func _init(seed_value = null):
 		slots.append(-1)
 	visitors.shuffle()
 	production = Production.new(RESOURCES, buildings)
+	cards.deal(self)
 
 
 static func row_of(i):
@@ -237,11 +239,24 @@ func specialty(kind):
 	return label
 
 
+func worker_kind(i):
+	if cards.guest_plot == i:
+		return cards.hand[cards.HELPER].kind
+	return kinds[slots[i]] if slots[i] >= 0 else -1
+
+
+func worker_label(i):
+	var kind = worker_kind(i)
+	if kind < 0:
+		return "待入驻"
+	return YAO[kind] + ("·帮工" if cards.guest_plot == i else "")
+
+
 func worker_bonus(i):
 	var b = buildings[i]
-	if slots[i] < 0:
+	var kind = worker_kind(i)
+	if kind < 0:
 		return 0
-	var kind = kinds[slots[i]]
 	if b in Recipes.BUILDINGS:
 		return int(JOB[kind] == b or (kind == 6 and b == "大厨房"))
 	return BONUS[b] if HELPERS[b] == kind else 0
@@ -308,6 +323,10 @@ func move_building(source, target):
 		var other = items[target]
 		items[target] = items[source]
 		items[source] = other
+	if cards.guest_plot == source:
+		cards.guest_plot = target
+	elif cards.guest_plot == target:
+		cards.guest_plot = source
 	active.clear()
 	message = "已调整建筑顺序，小妖、等级和生产设置一起移动。"
 	return true
@@ -343,6 +362,10 @@ func pay_materials(cost):
 
 
 func build(i, b):
+	return construct(i, b, build_cost(b))
+
+
+func construct(i, b, cost):
 	if locked() or i < 0 or i >= slots.size():
 		return false
 	if b not in options_at(i):
@@ -353,7 +376,6 @@ func build(i, b):
 	if not trade.unlocked(b):
 		message = "还未学会建造%s，去山下商路购买蓝图。" % b if b in trade.deck else "%s蓝图本局不售。" % b
 		return false
-	var cost = build_cost(b)
 	if not pay_materials(cost):
 		return false
 	var old = buildings[i]
@@ -368,6 +390,8 @@ func build(i, b):
 			stock[key] += cost[key]
 		message = error
 		return false
+	if cards.guest_plot == i:
+		cards.recall()
 	if not old:
 		alert.record("新建", 1, turns)
 	invested[i] = cost
@@ -437,6 +461,8 @@ func demolish(i):
 		message += "%s 已保留，可重新开发。" % terrain[i]
 	if id >= 0:
 		message += "%s 已回到手牌。" % YAO[kinds[id]]
+	if cards.guest_plot == i:
+		cards.recall()
 	buildings[i] = ""
 	tiers[i] = 0
 	slots[i] = -1
@@ -469,6 +495,8 @@ func move_unit(id, target):
 			slots[target] = other
 		message = error
 		return
+	if target >= 0 and target == cards.guest_plot:
+		cards.recall()
 	if source < 0:
 		hand.erase(id)
 		if other >= 0:
@@ -600,6 +628,7 @@ func end_turn():
 		message += "  ·  警戒 +%d" % result.alert_gain
 	if trade.present(self):
 		message += "  ·  %s到访，仅留本月" % trade.merchant
+	cards.deal(self)
 	if lost():
 		message = "妖村未能渡过天劫。还差 %d 灵力。" % (remaining_spirit() - stock["灵力"])
 	elif deadline_reached():
@@ -616,6 +645,7 @@ func unseal():
 	stock["灵力"] -= COSTS[level]
 	level += 1
 	if won():
+		cards.deal(self)
 		message = "五层封印尽解！共用 %d 回合，大王回家了。" % turns
 	else:
 		alert.record("解封", Alert.SEALS[level - 1], turns)

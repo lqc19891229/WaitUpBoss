@@ -232,7 +232,7 @@ func workshop(ui):
 	var step = simulation.details[i]
 	var bonus = g.worker_bonus(i)
 	var b = g.buildings[i]
-	var staff = "待入驻" if g.slots[i] < 0 else g.YAO[g.kinds[g.slots[i]]]
+	var staff = g.worker_label(i)
 	ui.txt(
 		257,
 		127,

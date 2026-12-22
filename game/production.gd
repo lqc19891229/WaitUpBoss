@@ -257,7 +257,7 @@ func simulate(game):
 			continue
 		var bonus = game.worker_bonus(i) + game.site_bonus(i)
 		bonus += game.output_bonus(game.buildings[i], calendar)
-		var step = plan_step(stock, i, game.tiers[i], bonus, game.slots[i] >= 0, meals, calendar.weather, sharing)
+		var step = plan_step(stock, i, game.tiers[i], bonus, game.worker_kind(i) >= 0, meals, calendar.weather, sharing)
 		step.extra = ""
 		details[i] = step
 		if not step.key:
