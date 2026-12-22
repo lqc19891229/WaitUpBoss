@@ -7,7 +7,7 @@ const Seasons = preload("res://data/seasons.gd")
 const Terrain = preload("res://data/terrain.gd")
 const MOUNTAIN_SIZE = 8
 const COLS = 5
-const BOARD_SIZE = MOUNTAIN_SIZE + 3 * COLS
+const BOARD_SIZE = MOUNTAIN_SIZE + 2 * COLS
 const BUILD_COST = Buildings.BASE_COST
 const UPGRADE_COST = [{"木板": 3, "石砖": 1}, {"木板": 5, "石砖": 3}]
 const SOURCES = {
@@ -19,7 +19,7 @@ const BASE_POP = 6
 const FOOD = 5
 const RESOURCES = [
 	"木材", "石材", "木板", "石砖", "木桶", "灵草",
-	"野果", "粮食", "熟食", "酒水", "贡品", "灵力",
+	"野果", "粮食", "熟食", "酒水",
 	"黏土", "陶器", "木炭", "药品", "铜钱"
 ]
 const ROWS = Buildings.ROWS
@@ -28,16 +28,16 @@ const Recipes = preload("res://data/recipes.gd")
 const Production = preload("res://game/production.gd")
 const BEDS = [2, 4, 6]
 const PICKS = [2, 3, 3]
-const SEALS = ["醒神", "开眼", "通灵", "显圣", "破塔"]
-const COSTS = [10, 15, 20, 25, 30]
-const VOICE = ["塔底传来微弱的鼾声……", "小的们，本王醒啦！", "看见了！是咱们的村子。", "再加把劲，锁链松了。", "只剩最后一层了！", "哈哈哈，本王回来了！"]
+const Orders = preload("res://game/orders.gd")
+const Profile = preload("res://game/king_profile.gd")
+const VOICE = ["小的们，选一道任务吧！", "有了根基，先顾好口粮。", "该为村子添砖加瓦了。", "好！让村子更兴旺些。", "只剩最后一道任务了！", "哈哈哈，本王回来了！"]
 const YAO = ["野猪妖", "兔子精", "狸猫妖", "狐狸精", "黑熊精", "松鼠妖", "小鼠精", "白蛇精"]
 const FUR = ["bd795b", "f5e4ce", "bb7f49", "ec7945", "765347", "d4914c", "93abb8", "85cca0"]
-const JOB = ["伐木场", "稻田", "酿酒坊", "祭坛", "采石场", "果园", "简易厨房", "采药棚"]
+const JOB = ["伐木场", "稻田", "酿酒坊", "简易工坊", "采石场", "果园", "简易厨房", "采药棚"]
 const HELPERS = Buildings.HELPERS
 const BONUS = Buildings.BONUS
 const MEDICINE_COST = Buildings.MEDICINE_COST
-const OPENING = {13: "简易厨房", 18: "简易贡品坊", 19: "祭坛"}
+const OPENING = {13: "简易厨房"}
 
 var terrain = []
 var map_seed
@@ -55,7 +55,8 @@ var visitors = [4, 5, 6, 7]
 var waiting = []
 var candidates = []
 var alert = Alert.new()
-var level = 0
+var orders
+var profile
 var turns = 0
 # 季序从零起算。开局发布春、夏两季，之后每次换季只发布下一个新预报。
 var forecast_alerts = {0: 0, 1: 0}
@@ -67,9 +68,11 @@ var card_mode = false
 var cards = preload("res://game/monthly_cards.gd").new()
 
 
-func _init(seed_value = null, use_card_board = false):
+func _init(seed_value = null, use_card_board = false, king_profile = null):
+	profile = king_profile if king_profile != null else Profile.new()
 	card_mode = use_card_board
 	map_seed = randi() if seed_value == null else seed_value
+	orders = Orders.new(map_seed)
 	var landscape = Terrain.generate(map_seed)
 	terrain = landscape.sites
 	var opening = {}
@@ -94,6 +97,7 @@ func _init(seed_value = null, use_card_board = false):
 	if not card_mode and food == "果园":
 		stock["野果"] = 1
 	stock["铜钱"] = Trade.START_MONEY
+	profile.apply(stock)
 	trade = Trade.new(map_seed)
 	for i in BOARD_SIZE:
 		buildings.append(opening.get(i, ""))
@@ -188,14 +192,11 @@ func site_label(i):
 
 
 func won():
-	return level == COSTS.size()
+	return orders.completed.size() == orders.goal
 
 
-func remaining_spirit():
-	var total = 0
-	for i in range(level, COSTS.size()):
-		total += COSTS[i]
-	return total
+func final_ready(preview = null):
+	return orders.completed.size() == orders.goal - 1 and orders.ready(self, preview)
 
 
 func deadline_reached():
@@ -203,14 +204,14 @@ func deadline_reached():
 
 
 func lost():
-	return deadline_reached() and stock["灵力"] < remaining_spirit()
+	return deadline_reached() and not won() and not final_ready()
 
 
 func finished():
 	return won() or lost()
 
 
-# 最后一月的产出可用于解封。足额时保留手动解封和库存确认，停止其他操作。
+# 最后一月仅允许提交已达标的最终任务。
 func locked():
 	return won() or deadline_reached()
 
@@ -485,7 +486,7 @@ func upgrade(i):
 	tiers[i] += 1
 	if buildings[i] in Recipes.BUILDINGS:
 		var plan = production.plans[i]
-		# 新解锁的供奉排在前面，旧配方的相对优先级、指定和暂停状态保持不变。
+		# 新解锁的配方排在前面，旧配方的相对优先级、指定和暂停状态保持不变。
 		for key in Recipes.available(buildings[i], tiers[i]):
 			if key not in plan.order:
 				plan.order.push_front(key)
@@ -673,6 +674,7 @@ func end_turn():
 			message = "请召回一只小妖，留在手牌中应急采集%s。" % result.emergency
 		return false
 	var needs = result.needs
+	orders.record_month(self, result)
 	production.penalty = needs.next_penalty
 	stock = result.stock
 	active = result.active
@@ -688,7 +690,7 @@ func end_turn():
 	if needs.medicine:
 		message += "  ·  医馆抵消 %d 点减产" % needs.relief
 	if production.penalty:
-		message += "  ·  下回合工坊、灵境每批 −%d" % production.penalty
+		message += "  ·  下回合工坊每批 −%d" % production.penalty
 	if result.gathered:
 		message += "  ·  手牌小妖应急采集%s" % result.emergency
 	if result.alert_gain:
@@ -697,29 +699,7 @@ func end_turn():
 		message += "  ·  %s到访，仅留本月" % trade.merchant
 	cards.deal(self)
 	if lost():
-		message = "妖村未能渡过天劫。还差 %d 灵力。" % (remaining_spirit() - stock["灵力"])
+		message = "妖村未能渡过天劫，完成了 %d 道任务。" % orders.completed.size()
 	elif deadline_reached():
-		message = "天劫已至！灵力足够，立即解开剩余封印，救出大王。"
+		message = "最后的任务已达成，点击任务卡接大王回家！"
 	return true
-
-
-func unseal():
-	if finished():
-		return
-	if stock["灵力"] < COSTS[level]:
-		message = "还差 %d 灵力。在灵境制作贡品，再派小妖到祭坛供奉。" % (COSTS[level] - stock["灵力"])
-		return
-	stock["灵力"] -= COSTS[level]
-	level += 1
-	if won():
-		cards.deal(self)
-		message = "五层封印尽解！共用 %d 回合，大王回家了。" % turns
-	else:
-		alert.record("解封", Alert.SEALS[level - 1], turns)
-		waiting.append(visitors.pop_back())
-		message = "解开「%s」！" % SEALS[level - 1]
-		settle_waiting()
-		if deadline_reached():
-			message += "天劫已至，继续解封！"
-		elif waiting:
-			message += "新伙伴在村口等候，扩建住房即可接引。"

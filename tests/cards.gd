@@ -28,7 +28,7 @@ func test_opening():
 		var forest = g.terrain.find("松树林")
 		var farm = g.terrain.find("肥沃土地" if g.kinds[1] == 1 else "野果丛")
 		var stock = g.stock.duplicate()
-		check(g.buildings.count("") == 23 and g.hand.size() == 4, "no starting structures")
+		check(g.buildings.count("") == 18 and g.hand.size() == 4, "no starting structures")
 		check(d.hand.size() == 9 and d.hand[d.HELPER].type == "小妖", "helper plus map")
 		for i in 8:
 			check(d.hand[i].type == "资源" and d.hand[i].name == g.terrain[i], "map revealed")
@@ -83,9 +83,9 @@ func test_rules():
 	check(d.return_source(g, 0) and not d.return_source(g, 0) and not g.options_at(4), "return and relock")
 	check(d.craft(g, "简易厨房") and not d.play(g, d.BUILDING, 14) and g.buildings[14] == "简易工坊", "cannot overwrite")
 	check(d.refund(g) and g.build(14, "简易厨房") and g.stock["木材"] == 4, "explicit conversion charges once")
-	g.stock["灵力"] = 100
-	for j in 5:
-		g.unseal()
+	preload("res://tests/fixture.gd").final_order(g)
+	g.orders.progress = {"熟食": 60, "木板": 12}
+	check(g.orders.claim(g), "complete final order")
 	check(g.won() and not d.hand and not d.play(g, 0) and not d.craft(g, "采石场"), "victory lock")
 	g = Village.new(3, true)
 	g.cards.play(g, g.terrain.find("松树林"), 0)
@@ -144,7 +144,7 @@ func test_draw():
 	check(not g.place_crafted(7) and g.cards.refund(g), "placement revalidates changed source")
 
 
-# 不使用商路与蓝图。开局种植和伐木，先加工建材，再走熟食制贡路线。
+# 不使用商路与蓝图。每个阶段均走基础路线，从空棋盘开始。
 func playthrough(n):
 	var g = Village.new(n, true)
 	var d = g.cards
@@ -165,40 +165,8 @@ func playthrough(n):
 	for turn in 120:
 		if not g.buildings[14] and g.stock["木材"] >= 3:
 			build_card(g, "简易工坊", 14)
-		var next = 13 if g.tiers[13] < 2 else farm
-		var cost = {}
-		var site = -1
-		var name = ""
-		if g.tiers[next] < 2:
-			cost = g.UPGRADE_COST[g.tiers[next]]
-		elif not g.buildings[18]:
-			name = "简易贡品坊"
-			site = 18
-			cost = g.build_cost(name)
-		elif not g.buildings[19]:
-			name = "祭坛"
-			site = 19
-			cost = g.build_cost(name)
-		if cost:
-			if g.can_afford(cost):
-				if site >= 0:
-					build_card(g, name, site)
-				else:
-					g.upgrade(next)
-			elif g.buildings[14]:
-				var bricks = g.stock["石砖"] < cost["石砖"]
-				var key = "简砌" if bricks else "简锯"
-				if g.production.plans[14].fixed != key:
-					g.production.pin(14, key)
-				g.move_unit(3, mine if bricks and g.stock["石材"] < 4 else 14)
-		else:
-			g.move_unit(3, 19 if g.stock["贡品"] or g.kinds.size() > 4 else 18)
-			if g.kinds.size() > 4:
-				g.move_unit(4, 18)
-		if not g.end_turn():
+		if not preload("res://tests/route.gd").step(g, farm, mine):
 			return -1
-		if g.stock["灵力"] >= Village.COSTS[g.level]:
-			g.unseal()
 		if g.won():
 			return g.turns
 	return -1
@@ -238,7 +206,7 @@ func run():
 	await process_frame
 	var g = ui.game
 	var d = g.cards
-	check(g.card_mode and g.buildings.count("") == 23, "actual start is a card board")
+	check(g.card_mode and g.buildings.count("") == 18, "actual start is a card board")
 	for i in g.BOARD_SIZE:
 		for j in i:
 			check(not ui.tile(i).intersects(ui.tile(j)), "separate grid cells")

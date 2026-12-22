@@ -7,19 +7,14 @@ const Management = preload("res://ui/management.gd")
 const YIELDS = {
 	"伐木": [3, 4, 5], "采果": [3, 4, 5], "采石": [2, 3, 4], "采药": [2, 3, 4],
 	"种粮": [3, 5, 6], "炊饭": [6, 7, 8], "烤山果": [6, 7, 8], "灵草饭": [9, 10, 11],
-	"精炊饭": [6, 8, 10], "炭烤山果": [6, 8, 10], "山珍宴": [6, 7, 8], "灵膳": [3, 4, 5],
-	"仙酿大典": [7, 8, 9], "仙酿": [3, 4, 5], "金丹": [5, 6, 7], "草丹": [3, 4, 5],
+	"精炊饭": [6, 8, 10], "炭烤山果": [6, 8, 10],
 	"锯板": [2, 3, 4], "制砖": [2, 3, 4], "制桶": [3, 4, 5],
 	"采泥": [3, 4, 5], "简锯": [2, 3, 4], "简砌": [2, 3, 4], "简桶": [3, 4, 5],
 	"刨板": [2, 3, 4], "烧砖": [2, 3, 4], "拼桶": [3, 4, 5], "闷炭": [2, 3, 4],
 	"烧炭": [2, 3, 4], "粗陶": [2, 3, 4], "烧陶": [2, 3, 4], "煎药": [2, 3, 4],
-	"制药": [2, 3, 4], "杂粮饭": [6, 7, 7], "土酿": [2, 3, 3], "陶封贡品": [5, 6, 7],
+	"制药": [2, 3, 4], "杂粮饭": [6, 7, 7], "土酿": [2, 3, 3],
 	"陈年米酒": [4, 5, 6], "陈年果酒": [4, 5, 6],
-	"精装贡品": [4, 5, 6], "百年佳酿": [6, 7, 8],
 	"米酒": [2, 3, 3], "果酒": [2, 3, 3], "灵草酒": [3, 4, 5],
-	"山果贡品": [1, 2, 3], "五谷贡品": [1, 2, 3], "灵草贡品": [2, 3, 4],
-	"美食贡品": [2, 3, 4], "美酒贡品": [3, 4, 5], "酒肉贡品": [4, 5, 6], "丰盛贡品": [6, 7, 8],
-	"单份供奉": [2, 2, 2], "双份供奉": [0, 5, 5], "三份供奉": [0, 0, 9]
 }
 var failures = 0
 var checks = 0
@@ -107,25 +102,26 @@ func test_production():
 func test_safeguards():
 	var g = Fixture.village()
 	check(not g.demolish(-1) and not g.upgrade(23) and not g.demolish(4), "invalid plots")
-	check(g.demolition_preview(19).refund.is_empty(), "free starting altar")
+	check(g.demolition_preview(13).refund.is_empty(), "free starting kitchen")
 	supply(g)
-	g.upgrade(19)
-	g.move_unit(3, 19)
-	g.production.pin(19, "单份供奉")
-	g.production.plans[19].paused = true
-	check(g.demolition_preview(19).refund == {"木板": 1}, "only actual spend")
+	g.upgrade(13)
+	g.move_unit(3, 13)
+	g.production.pin(13, "炊饭")
+	g.production.plans[13].paused = true
+	check(g.demolition_preview(13).refund == {"木板": 1}, "only actual spend")
 	g.stock["木材"] = 9
-	check(not g.demolition_preview(19).error and g.stock["木材"] == 9, "refund preview is pure")
-	check(g.slots[19] == 3 and g.production.plans[19].paused, "preview preserves occupant and plan")
-	check(g.build(20, "祭坛"), "second altar")
-	check(g.move_building(19, 20), "swap altars")
-	check(g.demolition_preview(19).refund == {"木板": 2, "石砖": 2}, "swap investments")
-	check(g.production.plans[20].paused and g.tiers[20] == 1, "swap settings")
-	check(g.demolish(20) and g.hand.count(3) == 1, "worker returned")
-	check(not g.demolish(20) and g.stock["木板"] == 6, "no double refund")
-	check(not g.build(20, "祭坛") and g.stock["木板"] == 6, "missing brick preserves planks")
+	check(not g.demolition_preview(13).error and g.stock["木材"] == 9, "refund preview is pure")
+	check(g.slots[13] == 3 and g.production.plans[13].paused, "preview preserves occupant and plan")
+	check(g.build(14, "大厨房"), "second kitchen")
+	check(g.move_building(13, 14), "swap kitchens")
+	check(g.demolition_preview(13).refund == {"木板": 1, "石砖": 1}, "swap investments")
+	check(g.production.plans[14].paused and g.tiers[14] == 1, "swap settings")
+	check(g.demolish(14) and g.hand.count(3) == 1, "worker returned")
+	check(not g.demolish(14) and g.stock["木板"] == 7, "no double refund")
+	g.stock["石砖"] = 1
+	check(not g.build(14, "大厨房") and g.stock["木板"] == 7, "missing brick preserves planks")
 	g.stock["石砖"] += 1
-	check(g.build(20, "祭坛") and not g.production.plans[20].paused, "fresh plan on reuse")
+	check(g.build(14, "大厨房") and not g.production.plans[14].paused, "fresh plan on reuse")
 
 	g = Fixture.village()
 	supply(g)
@@ -136,15 +132,14 @@ func test_safeguards():
 	check(g.demolish(9) and g.stock["木板"] == 999 and g.stock["野果"] == 111, "refund above old limits")
 	g.build(9, "简陋住房")
 	g.move_unit(1, 9)
-	g.stock["灵力"] = 100
 	for j in 3:
-		g.unseal()
+		check(Fixture.complete(g), "claim")
 	check(g.kinds.size() == 7 and not g.demolish(9), "protect occupied beds")
 	check(g.buildings[9] == "简陋住房" and g.slots[9] == 1 and 1 not in g.hand, "failed recall")
 	g.build(10, "简陋住房")
 	check(g.demolish(9) and 1 in g.hand, "safe after expanding")
-	g.unseal()
-	g.unseal()
+	check(Fixture.complete(g), "claim")
+	check(Fixture.complete(g), "claim")
 	check(g.won() and not g.demolish(10) and not g.upgrade(10), "won lock")
 
 	g = Fixture.village()
@@ -207,8 +202,6 @@ func test_board(ui, row, b):
 		await process_frame
 		choose(ui, "升级")
 		check(g.tiers[i] == tier and g.slots[i] == 0, b + " upgrade in place")
-		if b == "祭坛":
-			saved.order.push_front("双份供奉" if tier == 1 else "三份供奉")
 		check(g.production.plans[i] == saved, b + " keep plan")
 	open(ui, i)
 	check("升级" not in ui.choices and not g.upgrade(i), b + " max level")

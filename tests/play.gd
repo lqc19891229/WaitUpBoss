@@ -34,11 +34,11 @@ func _initialize():
 
 func test_board():
 	var g = Fixture.village()
-	check(g.buildings.size() == 23 and g.kinds.size() == 4, "opening")
+	check(g.buildings.size() == 18 and g.kinds.size() == 4, "opening")
 	check(g.buildings[1] == "果园" and g.buildings[2] == "稻田", "separate orchard and field")
 	g.end_turn()
-	g.unseal()
-	check(g.turns == 0 and g.level == 0, "no negative resources")
+	check(not g.orders.claim(g), "cannot claim before accepting")
+	check(g.turns == 0 and g.orders.completed.is_empty(), "no negative resources")
 	check(not g.build(9, "果园") and not g.build(8, "稻田"), "no cross-row buildings")
 	g.terrain[3] = "松树林"
 	g.terrain[4] = "松树林"
@@ -65,11 +65,10 @@ func test_board():
 	var count = g.turns
 	g.end_turn()
 	check(g.turns == count and g.stock["野果"] == 3, "reached target preserves input")
-	g.stock["灵力"] = 100
-	g.move_unit(0, 18)
-	g.move_unit(1, 19)
+	g.stock["熟食"] = 100
+	g.move_unit(0, 0)
 	g.end_turn()
-	check(g.stock["灵力"] == 102 and g.stock["熟食"] == 3 and g.stock["贡品"] == 1, "uncapped spirit")
+	check(g.stock["熟食"] == 96, "uncapped food")
 	g.move_unit(0, -1)
 	g.move_unit(2, -1)
 	g.stock["木材"] = 10
@@ -127,10 +126,9 @@ func test_recruit():
 	check(g.kinds.size() == 6 and g.stock["野果"] == 3, "population counts workers and hand")
 	g.stock["粮食"] = 10
 	check(not g.recruit(9, 1) and g.stock["粮食"] == 10, "housing limit")
-	g.stock["灵力"] = 100
 	for i in 3:
-		g.unseal()
-	check(g.waiting.size() == 3 and g.kinds.size() == 6, "seals at full pop")
+		check(Fixture.complete(g), "complete order")
+	check(g.waiting.size() == 3 and g.kinds.size() == 6, "orders at full pop")
 	g.stock["木板"] = 8
 	g.stock["石砖"] = 1
 	g.build(10, "简陋住房")
@@ -241,31 +239,24 @@ func run():
 	ui.game = Fixture.village()
 	for i in 4:
 		ui.click(ui.card(ui.game.hand.find(i)).get_center())
-		ui.click(ui.tile([0, 2, 13, 18][i]).get_center())
+		ui.click(ui.tile([0, 2, 13, 1][i]).get_center())
 	check(ui.game.hand.is_empty(), "click to assign")
-	var total_spirit = 0
-	for i in 90:
-		if ui.game.kinds.size() == 4:
-			ui.game.move_unit(3, 19 if ui.game.stock["贡品"] else 18)
-		else:
-			ui.game.move_unit(3, 19)
-			ui.game.move_unit(4, 18)
+	var task = ui.orders_panel.card(0).get_center()
+	ui.click(task)
+	ui.click(task)
+	check(ui.game.orders.completed.size() == 1, "claim construction order")
+	ui.click(task)
+	while not ui.game.orders.ready(ui.game) and ui.game.turns < 20:
 		var preview = ui.game.simulate()
-		total_spirit += preview.delta["灵力"]
-		var expected = preview.stock
 		ui.click(ui.END_TURN.get_center())
-		check(expected == ui.game.stock and ui.game.turns == i + 1, "preview")
-		if not ui.game.won() and ui.game.stock["灵力"] >= Village.COSTS[ui.game.level]:
-			ui.click(ui.SEAL.get_center())
-		if ui.game.won():
-			break
+		check(preview.stock == ui.game.stock, "preview")
+	ui.click(task)
+	check(ui.game.orders.completed.size() == 2, "claim cooked meals")
+	for j in 3:
+		check(Fixture.complete(ui.game), "remaining orders")
 	ui.queue_redraw()
 	await process_frame
-	check(
-		ui.game.won() and ui.game.hand.size() == 1 and ui.game.waiting.size() == 2,
-		"win at full capacity"
-	)
-	check(ui.game.stock["灵力"] == total_spirit - 100 and ui.game.turns >= 34, "carry and consume all five costs")
+	check(ui.game.won() and ui.game.waiting.size() == 2, "win at full capacity")
 	var old = ui.game.turns
 	ui.click(ui.END_TURN.get_center())
 	check(old == ui.game.turns, "win lock")
@@ -276,6 +267,6 @@ func run():
 	check(ui.game.won(), "cancel restart")
 	ui.click(ui.RESET.get_center())
 	ui.click(ui.CONFIRM.get_center())
-	check(ui.game.turns == 0 and ui.game.level == 0, "restart")
+	check(ui.game.turns == 0 and ui.game.orders.completed.is_empty(), "restart")
 	print("Village smoke test failures: ", failures)
 	quit(failures)

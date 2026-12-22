@@ -20,3 +20,26 @@ static func normal_site(b):
 		if b in Village.Terrain.SITES[land].options:
 			return land
 	return ""
+
+
+# 在需要验证终局锁定或奖励的单元测试中准备当前任务，完整经营路线见 cards.gd。
+static func complete(g):
+	var o = g.orders
+	if o.selected < 0:
+		o.accept(g, 0)
+	var task = o.current()
+	if task.type == "交付":
+		for key in task.goals:
+			g.stock[key] = maxi(g.stock[key], task.goals[key])
+	elif task.type == "拥有":
+		if "二级及以上" in task.goals:
+			g.tiers[0] = 1
+			g.tiers[1] = 1
+	else:
+		o.progress = task.goals.duplicate()
+	return o.claim(g)
+
+
+static func final_order(g):
+	g.orders.completed = ["开山立寨", "灶火不息", "修缮山门", "百业兴旺"]
+	g.orders.accept(g, 0)

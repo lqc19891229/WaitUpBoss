@@ -73,7 +73,7 @@ func test_forecasts():
 	var g = Fixture.village()
 	var initial = g.calendar()
 	g.alert.record("新建", 78, 0)
-	g.stock["灵力"] = 6
+	g.stock["铜钱"] = 6
 	g.stock["熟食"] = 50
 	g.move_unit(0, 0)
 	check(initial == g.calendar(), "threshold crossing keeps current and next")
@@ -89,25 +89,24 @@ func test_forecasts():
 
 
 func test_batches():
-	# 由狐狸精逐格开工，只有祭坛享受其专长。以下是未计季节和天气时的产量。
-	var base = {0: 3, 1: 3, 2: 3, 3: 2, 4: 2, 13: 6, 14: 2, 15: 2, 16: 2, 17: 3, 18: 2, 19: 3}
+	# 由狐狸精逐格开工，以下建筑均无其专长加成。
+	var base = {0: 3, 1: 3, 2: 3, 3: 2, 4: 2, 13: 6, 14: 2, 15: 2, 16: 2, 17: 3}
 	var mountain = {0: -1, 1: -1, 2: -1, 3: -1, 4: -1}
 	var shops = {13: -1, 14: -1, 15: -1, 16: -1, 17: -1}
-	var mixed = shops.merged({18: -1, 19: -1})
 	var cases = {
 		"春雨绵绵": {2: 1}, "百花齐放": {1: 1, 4: 1}, "雨水充沛": {1: 1, 2: 1},
-		"草木繁茂": {0: 1}, "五谷丰登": {2: 2}, "灵气涌动": {19: 1},
+		"草木繁茂": {0: 1}, "五谷丰登": {2: 2}, "灵气涌动": {13: 1},
 		"秋高气爽": {13: 1, 14: 1, 15: 1, 16: 1, 17: 1},
 		"连绵阴雨": {0: -1}, "山间迷雾": {3: -1}, "烈日炎炎": {2: -1},
 		"山洪": {0: -1, 3: -1}, "大旱": {2: -2, 4: -1}, "蝗灾": {1: -1, 2: -1},
 		"天雷降世": shops, "遮天蔽日": mountain, "天火焚山": {0: -2},
-		"灵气紊乱": {19: -1}, "腐蚀酸雨": {15: -1, 16: -1, 17: -1},
-		"九天雷劫": mixed, "千里冰封": mountain, "天狗食日": {18: -1, 19: -2},
-		"天地异变": mixed.merged(mountain)
+		"灵气紊乱": {13: -1}, "腐蚀酸雨": {15: -1, 16: -1, 17: -1},
+		"九天雷劫": shops, "千里冰封": mountain, "天狗食日": {1: -2, 2: -2},
+		"天地异变": shops.merged(mountain)
 	}
 	var management = Management.new()
 	var g = Fixture.village()
-	for key in ["木材", "石材", "木板", "石砖", "熟食", "粮食", "贡品"]:
+	for key in ["木材", "石材", "木板", "石砖", "熟食", "粮食"]:
 		g.stock[key] = 50
 	var buildings = {3: "采石场", 4: "采药棚", 14: "酿酒坊", 15: "锯木坊", 16: "石匠坊", 17: "木器坊"}
 	for i in buildings:
@@ -173,10 +172,13 @@ func test_winter():
 			fire.turns = 9
 			fire.forecast_alerts[3] = 80
 			fire.map_seed = n
-			fire.stock["熟食"] = 7
-			fire.move_unit(3, 18)
-			fire.production.pin(18, "美食贡品")
-			check(fire.simulate().details[18].status == "优先留饭", "protect extra meals")
+			fire.stock["木板"] = 3
+			fire.stock["石砖"] = 2
+			fire.stock["粮食"] = 8
+			fire.build(14, "酿酒坊")
+			fire.move_unit(3, 14)
+			fire.production.pin(14, "米酒")
+			check(fire.simulate().details[14].status == "优先留饭", "protect extra meals")
 		rates.erase(name)
 	check(rates.is_empty(), "all winter forecasts")
 
@@ -186,21 +188,19 @@ func test_final():
 	g.turns = 8
 	g.map_seed = 51
 	g.forecast_alerts = {2: 60, 3: 80}
-	for key in ["木材", "粮食", "熟食", "贡品"]:
+	for key in ["木材", "粮食", "熟食"]:
 		g.stock[key] = 50
 	g.alert.record("新建", 100, g.turns)
 	check(not g.end_turn() and g.calendar().final_left == 3, "idle month does not advance calamity")
-	for i in 4:
-		g.move_unit(i, [0, 13, 18, 19][i])
+	for i in 2:
+		g.move_unit(i, [0, 13][i])
 	for stage in 3:
 		var result = g.simulate()
 		var cal = result.calendar
 		check(cal.weather.name == "九重天劫" and cal.final_left == 3 - stage, "calamity replaces weather")
-		check(cal.final_fuel == [7, 6, 3][stage] and result.needs.need == 4, "cross-season upkeep")
+		check(cal.final_fuel == [7, 6, 3][stage] and result.needs.need == [4, 4, 6][stage], "cross-season upkeep")
 		check(result.details[0].amount == [3, 2, 2][stage], "mountain from first month")
 		check(result.details[13].amount == [7, 5, 5][stage], "workshop from second month")
-		check(result.details[18].amount == [2, 2, 1][stage], "tribute in third month")
-		check(result.details[19].amount == 3, "altar unaffected by calamity")
 		check(g.end_turn() and g.stock == result.stock, "calamity settlement")
 		if stage < 2:
 			check(g.calendar().weather == cal.forecast, "next month's warning")

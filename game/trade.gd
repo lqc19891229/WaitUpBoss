@@ -50,9 +50,9 @@ func _init(map_seed):
 	rng.seed = hash(["market", map_seed])
 	route = MERCHANTS.keys()
 	shuffle_with(route, rng)
-	# 村落、工坊、灵境各留一种蓝图到其他局，保留首访建材保障。
+	# 村落、工坊各留一种蓝图到其他局，保留首访建材保障。
 	var starter = ["锯木坊", "石匠坊"][rng.randi_range(0, 1)]
-	for row in [1, 2, 3]:
+	for row in range(1, Buildings.OPTIONS.size()):
 		var pool = []
 		for b in Buildings.OPTIONS[row]:
 			if b in BLUEPRINTS and b != starter:
@@ -83,7 +83,7 @@ func prepare(turn):
 	goods = MERCHANTS[merchant].goods.duplicate()
 	money = PURSE
 	offers.clear()
-	# 每季前移三张。跳过已购图纸，前三次来访覆盖本局九种。
+	# 每季前移三张。跳过已购图纸，前三次来访覆盖本局七种。
 	var start = (turn / Seasons.MONTHS) * 3
 	for i in deck.size():
 		var b = deck[(start + i) % deck.size()]

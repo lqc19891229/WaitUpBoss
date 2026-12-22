@@ -135,7 +135,7 @@ func drag(ui, start, dest):
 func snapshot(g):
 	return [
 		g.turns, g.stock, g.slots, g.hand, g.kinds, g.waiting, g.alert.value, g.alert.deadline,
-		g.level, g.message, g.production.plans, g.simulate()
+		g.orders.completed, g.orders.selected, g.orders.progress, g.message, g.production.plans, g.simulate()
 	].duplicate(true)
 
 
@@ -210,7 +210,7 @@ func run():
 	ui.click(ui.DRILL.get_center())
 	check(a.battle.roster.size() == 4 and a.battle.trial == 0, "restart clears drill")
 	ui.dismiss()
-	ui.game.level = 5
+	ui.game.orders.completed.resize(ui.game.orders.goal)
 	ui.click(ui.DRILL.get_center())
 	check(not ui.dialog, "no new battles after game over")
 	ui.queue_free()

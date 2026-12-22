@@ -28,12 +28,11 @@ func test_openings():
 		g.move_unit(0, g.buildings.find("伐木场"))
 		g.move_unit(1, farm)
 		g.move_unit(2, 13)
-		g.move_unit(3, 18)
 		var result = g.simulate()
 		check(result.details[13].amount == 6 and result.needs.fed == 4, "starter meal %d" % n)
-		var counts = [0, 0, 0, 0]
+		var counts = [0, 0, 0]
 		var basic = 0
-		for row in 4:
+		for row in Village.OPTIONS.size():
 			for b in Village.OPTIONS[row]:
 				if b in g.trade.deck:
 					counts[row] += 1
@@ -43,8 +42,8 @@ func test_openings():
 				else:
 					basic += 1
 					check(g.trade.unlocked(b), "basic " + b)
-		check(basic == 12 and counts == [0, 1, 6, 2], "balanced selection")
-	check(absent.size() == 12, "all plans rotate between runs")
+		check(basic == 10 and counts == [0, 1, 6], "balanced selection")
+	check(absent.size() == 9, "all plans rotate between runs")
 
 
 func test_meals():
@@ -52,13 +51,10 @@ func test_meals():
 	g.stock["木板"] = 12
 	g.stock["石砖"] = 8
 	g.stock["熟食"] = 5
-	check(g.build(18, "灵膳坊"), "convert to feast hall")
-	g.move_unit(0, 18)
-	g.production.pin(18, "灵膳")
-	check(g.simulate().details[18].status == "优先留饭", "protect four meals")
+	g.move_unit(0, 0)
 	check(g.build(8, "食堂"), "build canteen")
 	var preview = g.simulate()
-	check(preview.details[18].amount == 3 and preview.needs.shared == 1, "share after production")
+	check(preview.needs.shared == 1, "share after production")
 	check(preview.needs.fed == 4 and preview.needs.used == {"熟食": 3}, "three meals feed four")
 	check(g.build(9, "食堂") and g.shared_meals() == 2, "stack canteens")
 	g.add_unit(6)
@@ -82,19 +78,14 @@ func test_advanced():
 	g.stock["石砖"] = 4
 	g.stock["粮食"] = 2
 	g.stock["灵草"] = 1
-	check(g.build(13, "大厨房") and g.build(18, "灵膳坊"), "upgrade food route")
+	check(g.build(13, "大厨房"), "upgrade food route")
 	g.move_unit(0, 13)
-	g.move_unit(1, 18)
-	g.move_unit(2, 19)
 	var result = g.simulate()
-	check(result.active == [13, 18, 19] and result.stock["熟食"] == 3, "herbal meal into feast")
-	check(result.stock["灵力"] == 2 and result.stock["贡品"] == 2, "feast into spirit")
-	check(g.end_turn() and g.stock == result.stock, "settle feast")
+	check(result.active == [13] and result.stock["熟食"] == 5, "herbal meal")
+	check(g.end_turn() and g.stock == result.stock, "settle meal")
 	var eclipse = Weather.report("天狗食日", 1, 1, 80)
 	var final_month = Weather.calamity(1, 1, 1)
-	for b in ["简易贡品坊", "灵膳坊", "仙酿坊", "炼丹房"]:
-		check(eclipse.output[b] == -1 and final_month.output[b] == -1, "tribute weather " + b)
-	check(eclipse.output["祭坛"] == -2 and "祭坛" not in final_month.output, "altar exception")
+	check(eclipse.output == {"稻田": -2, "果园": -2}, "eclipse")
 	check(g.Seasons.bonus("大厨房", 2) == 1 and final_month.output["大厨房"] == -1, "kitchen weather")
 
 
@@ -108,7 +99,7 @@ func test_guide():
 	ui.click(guide.ENTRY.get_center())
 	check(ui.dialog == "catalog", "independent guide")
 	var visited = {}
-	for row in 4:
+	for row in Village.OPTIONS.size():
 		ui.click(guide.tab_rect(row).get_center())
 		for j in g.OPTIONS[row].size():
 			ui.click(guide.item(j).get_center())
@@ -117,7 +108,7 @@ func test_guide():
 			visited[b] = true
 			await process_frame
 	ui.click(guide.CLOSE.get_center())
-	check(not ui.dialog and visited.size() == 24 and before == g.stock, "read-only guide")
+	check(not ui.dialog and visited.size() == 19 and before == g.stock, "read-only guide")
 	ui.click(ui.tile(14).get_center())
 	check(ui.choices == ["简易厨房", "简易工坊"], "basic tab")
 	ui.click(guide.tab_rect(1).get_center())

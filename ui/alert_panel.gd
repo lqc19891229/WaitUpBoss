@@ -72,8 +72,8 @@ func draw(ui):
 	ui.line(364, 506, 1236, 506, "47655e")
 	if a.besieged():
 		ui.mid(360, 557, 880, "九重天劫  ·  剩余 %d 个月" % a.left(g.turns), 30, tone, true)
-		ui.mid(360, 619, 880, "解开余下 %d 层还差 %d 灵力" % [5 - g.level, maxi(0, g.remaining_spirit() - g.stock["灵力"])], 24)
-		ui.mid(360, 695, 880, "天劫期间无法隐匿，祭坛不受天劫减产。最后一个月产出的灵力仍可用于解封。", 19, ui.MUTE)
+		ui.mid(360, 619, 880, "还需完成 %d 道大王任务" % (g.orders.goal - g.orders.completed.size()), 24)
+		ui.mid(360, 695, 880, "天劫期间无法隐匿。最后一个月结算后，只能提交已达标的最终任务。", 19, ui.MUTE)
 		return
 	var reason = a.hide_error(g.calendar().year)
 	ui.txt(363, 548, 220, "隐匿妖气", 25, ui.GOLD, HORIZONTAL_ALIGNMENT_LEFT, true)

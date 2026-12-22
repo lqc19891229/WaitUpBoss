@@ -136,7 +136,7 @@ func draw_goods(ui, m):
 			ui.txt(x + 61, 564, 132, "%s  ·  %d 文" % [key, m.price(key, false)], 18, JADE)
 			ui.txt(x + 61, 594, 132, "库存 %d  ›" % g.stock[key], 16, ui.PAPER)
 		ui.txt(188, 653, 655, "点偏好物资切换到卖出。商人也按普通价格收购其他物资。", 17, ui.MUTE)
-		ui.txt(188, 689, 655, "贡品和灵力只用于妖村，无法交易。每位商人带来的货物数量有限。", 17, ui.MUTE)
+		ui.txt(188, 689, 655, "买入物资可用于交付任务，不能计入生产任务。每位商人带来的货物数量有限。", 17, ui.MUTE)
 
 
 func draw_order(ui, m, here):

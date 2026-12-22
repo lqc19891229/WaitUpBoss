@@ -48,7 +48,7 @@ func test_visits():
 				for b in m.offers:
 					plans[b] = true
 				if t == 6:
-					check(plans.size() == 9, "first three visits show all plans")
+					check(plans.size() == 7, "first three visits show all plans")
 			else:
 				var before = snapshot(g)
 				check(not m.exchange(g, "木材", 1, false), "absent seller")
@@ -87,7 +87,7 @@ func test_economy():
 	var g = Village.new(42)
 	var m = g.trade
 	var before = snapshot(g)
-	for key in ["铜钱", "灵力", "贡品", "法宝"]:
+	for key in ["铜钱", "法宝"]:
 		check(not m.exchange(g, key, 1, false) and not m.exchange(g, key, 1, true), "protected " + key)
 	check(not m.exchange(g, "木材", 1, "卖"), "invalid direction")
 	check(not Village.new(42).trade.exchange(g, "木材", 1, false), "reject stale shop")
@@ -141,12 +141,12 @@ func test_blueprints():
 		if t % 3 == 0:
 			for b in m.offers:
 				check(b not in m.learned, "new offers exclude learned plans")
-	check(m.learned.size() == 9 and m.offers.is_empty(), "all plans learned")
+	check(m.learned.size() == 7 and m.offers.is_empty(), "all plans learned")
 	check(g.build(8, "医馆" if "医馆" in m.deck else "食堂"), "advanced village building unlocked")
 	for end in ["win", "defeat"]:
 		g = Village.new(37)
 		if end == "win":
-			g.level = 5
+			g.orders.completed.resize(g.orders.goal)
 		else:
 			g.alert.record("季度", 100, 0)
 			g.move_unit(0, g.buildings.find("伐木场"))

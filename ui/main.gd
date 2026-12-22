@@ -3,7 +3,7 @@ extends "res://ui/art.gd"
 const CALENDAR = Rect2(32, 112, 1536, 40)
 const BOARD_TOP = 160
 const HAND = Rect2(32, 748, 1536, 138)
-const SEAL = Rect2(1232, 523, 310, 55)
+const Profile = preload("res://game/king_profile.gd")
 const END_TURN = Rect2(1232, 591, 310, 70)
 const STOCK_BAR = Rect2(280, 3, 1095, 100)
 const DRILL = Rect2(1380, 65, 91, 32)
@@ -27,7 +27,9 @@ var moving = -1
 var pending = Callable()
 var warning = ""
 
-var game = Village.new(null, true)
+var orders_panel = preload("res://ui/orders_panel.gd").new()
+var profile = Profile.new(Profile.SAVE_PATH)
+var game = Village.new(null, true, profile)
 var selected = -1
 var pressed = -1
 var origin = Vector2.ZERO
@@ -59,7 +61,7 @@ func _process(delta):
 		queue_redraw()
 
 
-# 后山八格。工坊、灵境各五格靠左，村落五格在右侧，右下格查看口粮。
+# 后山八格。左侧五格工坊，下方是任务卡，村落五格在右侧，右下格查看口粮。
 func row_summary(row):
 	return Rect2(1054, 510, 138, 165) if row == 1 else Rect2(-100, -100, 0, 0)
 
@@ -311,7 +313,7 @@ func finish_recruit(i, kind, priority, wine):
 
 func restart_game():
 	arena.battle = null
-	game = Village.new(null, true)
+	game = Village.new(null, true, profile)
 	deal_time = 0.45
 	flash = 0
 	page = 0
@@ -328,6 +330,17 @@ func finish_month():
 
 
 func click(p):
+	if dialog == "growth":
+		if orders_panel.CLOSE.has_point(p):
+			dismiss()
+		return
+	if dialog == "switch_order":
+		if CONFIRM.has_point(p):
+			game.orders.accept(game, plot)
+			dismiss()
+		elif CANCEL.has_point(p):
+			dismiss()
+		return
 	if dialog in ["build", "catalog"]:
 		catalog.click(self, p)
 		queue_redraw()
@@ -393,13 +406,11 @@ func click(p):
 					pick(j)
 					break
 		return
-	if RESET.has_point(p) or (game.finished() and SEAL.has_point(p)):
+	if RESET.has_point(p) or (game.finished() and END_TURN.has_point(p)):
 		clear_selection()
 		dialog = "reset"
 		return
-	if game.locked():
-		if not game.finished() and SEAL.has_point(p):
-			spend({"灵力": Village.COSTS[game.level]}, game.unseal)
+	if orders_panel.click(self, p) or game.locked():
 		return
 	if game.card_mode and not game.cards.has_building() and monthly.rect(game.cards.BUILDING).has_point(p):
 		catalog.open(self)
@@ -434,13 +445,10 @@ func click(p):
 		show_panel("inventory")
 		panel.industry_page = STOCK_BAR.has_point(p) and p.y >= 71 and p.x < 1195
 		return
-	if SEAL.has_point(p):
-		spend({"灵力": Village.COSTS[game.level]}, game.unseal)
-		return
 	if END_TURN.has_point(p):
 		if game.alert.left(game.turns) == 1:
 			var preview = game.simulate()
-			if preview.possible and preview.stock["灵力"] < game.remaining_spirit():
+			if preview.possible and not game.final_ready(preview):
 				show_panel("last_month")
 				return
 		finish_month()
@@ -523,11 +531,11 @@ func draw_calendar(cal):
 		var x = 562 + j * 343
 		line(x, y - 11, x, y + 11, "56736d")
 		if j == 1 and game.locked():
-			var end = "天劫已结束" if game.lost() else "灵力已足  ·  立即解封"
+			var end = "天劫已结束" if game.lost() else "任务达成  ·  点击提交"
 			mid(x + 8, y, 328, "大王归来" if game.won() else end, 18, GOLD, true)
 			continue
 		if not report:
-			mid(x + 8, y, 328, "最后一月  ·  立即解封", 18, GOLD, true)
+			mid(x + 8, y, 328, "最后一月  ·  抓紧完成任务", 18, GOLD, true)
 			continue
 		var color = weather_color(report)
 		var label = "下月" if cal.final_left else "下季"
@@ -565,8 +573,8 @@ func _draw():
 	draw_calendar(preview.calendar)
 	for k in Village.RESOURCES.size():
 		var key = Village.RESOURCES[k]
-		var x = 280 + (k % 6) * 183
-		var y = 19 + (k / 6) * 34
+		var x = 280 + (k % 5) * 183
+		var y = 19 + (k / 5) * 34
 		box(Rect2(x, y - 15, 177, 31), "102c30", 7, "385753")
 		symbol(x + 22, y, key)
 		txt(x + 44, y, 44, key, 18, MUTE)
@@ -587,7 +595,7 @@ func _draw():
 	box(RESET, "426059" if hovered(RESET) else "1e4042", 10, "62817a")
 	mid(RESET.position.x, 81, RESET.size.x, "重新开始", 16)
 	draw_grid(preview)
-	draw_seals(preview)
+	draw_orders(preview)
 	draw_hand()
 	monthly.draw(self)
 	if dragging and pressed >= 0:
@@ -606,22 +614,25 @@ func _draw():
 		management.draw(self)
 	elif dialog == "demolish":
 		management.draw_demolition(self)
-	elif dialog == "spend":
+	elif dialog == "growth":
+		orders_panel.draw_growth(self)
+	elif dialog in ["spend", "switch_order"]:
 		draw_rect(Rect2(0, 0, 1600, 900), Color("091c22cc"))
 		box(Rect2(468, 325, 664, 250), "214244", 20, GOLD)
-		mid(486, 378, 628, "使用保留的物资？", 30, GOLD, true)
-		mid(486, 432, 628, warning, 20)
+		var switching = dialog == "switch_order"
+		mid(486, 378, 628, "改接另一道任务？" if switching else "使用保留的物资？", 30, GOLD, true)
+		mid(486, 432, 628, "本轮累计产量和连续月份将清零，已完成的任务不受影响。" if switching else warning, 20)
 		box(CANCEL, "34585b" if CANCEL.has_point(pointer) else INK)
 		box(CONFIRM, PAPER if CONFIRM.has_point(pointer) else GOLD)
 		mid(636, 505, 154, "取消")
-		mid(810, 505, 154, "继续使用", 20, INK)
+		mid(810, 505, 154, "确认改接" if switching else "继续使用", 20, INK)
 	elif dialog and dialog != "reset":
 		draw_dialog()
 	if dialog == "reset":
 		draw_rect(Rect2(0, 0, 1600, 900), Color("091c22cc"))
 		box(Rect2(542, 325, 516, 250), "214244", 20, GOLD)
 		mid(555, 380, 490, "重新生成地图？", 32, GOLD, true)
-		mid(555, 430, 490, "后山和天气将重新生成，当前村庄与进度将清空。", 20)
+		mid(555, 430, 490, "清空本局进度并生成新地图，保留大王能力。", 20)
 		box(CANCEL, "34585b" if CANCEL.has_point(pointer) else INK)
 		box(CONFIRM, PAPER if CONFIRM.has_point(pointer) else GOLD)
 		mid(636, 505, 154, "继续游戏")
@@ -700,7 +711,7 @@ func draw_grid(preview):
 				dot(x + 69, y + 69, 27, INK)
 				line(x + 57, y + 69, x + 81, y + 69, edge, 3)
 				line(x + 69, y + 57, x + 69, y + 81, edge, 3)
-				mid(x + 3, y + 108, 132, ["", "住房 · 招募", "加工 · 烹饪", "制贡 · 供奉"][row], 15, tone)
+				mid(x + 3, y + 108, 132, ["", "住房 · 招募", "加工 · 烹饪"][row], 15, tone)
 			var label = "合成建筑" if game.card_mode else "建造"
 			if special:
 				label = "产量 +%d" % game.site_bonus(i) + (" · " + game.extra_product(i) if game.extra_product(i) else "")
@@ -754,12 +765,11 @@ func draw_calamity(preview):
 	draw_rect(Rect2(0, 0, 1600, 900), Color("091c22de"))
 	box(Rect2(467, 282, 666, 305), "402e32", 20, "ef9479", 2)
 	mid(480, 340, 640, "妖村覆灭" if lost else "九重天劫  ·  最后一个月", 34, GOLD, true)
-	var missing = game.remaining_spirit() - (game.stock if lost else preview.stock)["灵力"]
-	var note = "按当前安排，结算后仍差 %d 灵力，妖村将失守。" % missing
+	var note = "按当前安排，结算后无法完成最后一道任务，妖村将失守。"
 	if lost:
-		note = "%s，妖村未能渡过天劫。解开 %d 层，还差 %d 灵力。" % [game.calendar().date, game.level, missing]
+		note = "%s，妖村未能渡过天劫。完成 %d / %d 道任务。" % [game.calendar().date, game.orders.completed.size(), game.orders.goal]
 	mid(492, 400, 616, note, 20, PAPER)
-	var hint = "可以返回棋盘，调整岗位或祭坛配方。" if not lost else "下次可在警戒达到 100 前隐匿妖气，争取更多时间。"
+	var hint = "可返回棋盘，先提交任务或调整生产。" if not lost else "下次可在警戒达到 100 前隐匿妖气，争取更多时间。"
 	mid(492, 440, 616, hint, 17, MUTE)
 	box(CANCEL, "34585b" if CANCEL.has_point(pointer) else INK)
 	box(CONFIRM, PAPER if CONFIRM.has_point(pointer) else GOLD)
@@ -767,58 +777,29 @@ func draw_calamity(preview):
 	mid(810, 505, 154, "重新开始" if lost else "结束回合", 20, INK)
 
 
-func draw_seals(preview):
+func draw_orders(preview):
 	var x = 1210
-	var level = game.level
 	watch.badge(self, preview)
-	box(Rect2(x, 267, 354, 412), "1e4142", 16, "816f4d")
-	tower(x, 267, level, game.alert.stage())
-	mid(x, 417, 354, "锁妖塔   ·   %d / 5" % level, 24, GOLD, true)
-	for j in 5:
-		var dx = x + 28 + j * 62
-		var on = level == j
-		box(Rect2(dx, 437, 51, 32), GOLD if level > j else INK, 8, GOLD if on else "47635c")
-		mid(dx, 453, 51, Village.SEALS[j], 17, INK if level > j else PAPER if on else MUTE)
+	orders_panel.draw_cards(self)
+	orders_panel.draw_progress(self)
 	if game.finished():
-		mid(x, 495, 354, "大王重获自由！" if game.won() else "妖村覆灭", 26, GOLD, true)
-		box(SEAL, GOLD)
-		mid(x, SEAL.get_center().y, 354, "再建一座村庄", 23, INK, true)
+		box(END_TURN, GOLD)
+		mid(x, 626, 354, "再建一座村庄", 23, INK, true)
 		return
-	var cost = Village.COSTS[level]
-	var got = game.stock["灵力"]
-	mid(x, 488, 354, "灵力   %d / %d" % [got, cost], 20)
-	box(Rect2(x + 24, 505, 306, 8), INK, 4)
-	if got > 0:
-		box(Rect2(x + 24, 505, 306 * minf(float(got) / cost, 1), 8), "7cdbcb", 4)
-	var ready = got >= cost
-	box(SEAL, "69ceae" if ready else "315557", 10, PAPER if hovered(SEAL) else "52716b")
-	var label = "解开「%s」" % Village.SEALS[level]
-	if level == 4:
-		label += "  ·  大王回家"
-	elif not game.alert.besieged():
-		var arrival = game.kinds.size() < game.pop_limit()
-		var gain = game.Alert.SEALS[level] + int(arrival)
-		if game.alert.value + gain >= game.Alert.LIMIT:
-			label += "  ·  触发天劫"
-		else:
-			label += "  ·  " + ("含入村 " if arrival else "") + "警戒 +%d" % gain
-	mid(x + 26, SEAL.get_center().y, 302, label, 20, INK if ready else MUTE, true)
 	if game.deadline_reached():
-		mid(x + 12, 619, 330, "灵力已足，立即解封！", 21, GOLD, true)
+		mid(x + 12, 619, 330, "点击左侧任务卡提交！", 21, GOLD, true)
 		return
 	var tint = INK if preview.possible else MUTE
 	box(END_TURN, (PAPER if hovered(END_TURN) else GOLD) if preview.possible else "294946", 12, GOLD)
 	var end_label = "结束回合"
 	if game.alert.besieged():
-		end_label += "  ·  还差 %d 灵力" % maxi(0, game.remaining_spirit() - got)
+		end_label += "  ·  还差 %d 道任务" % (game.orders.goal - game.orders.completed.size())
 	elif preview.alert_gain and game.alert.value + preview.alert_gain == game.Alert.LIMIT:
 		end_label += "  ·  触发天劫"
 	elif preview.possible:
 		end_label += "  ·  换帮工"
 	mid(x + 26, 613, 302, end_label, 24, tint, true)
-	var summary = "%d 座开工  ·  净变化  贡品 %+d  灵力 %+d" % [
-		preview.active.size(), preview.delta["贡品"], preview.delta["灵力"]
-	]
+	var summary = "%d 座开工  ·  木材 %+d  熟食 %+d" % [preview.active.size(), preview.delta["木材"], preview.delta["熟食"]]
 	if not preview.possible:
 		summary = "暂无产出，请检查岗位与配方"
 		if game.card_mode and game.cards.sources.count(-1) == game.cards.SITE_COUNT:

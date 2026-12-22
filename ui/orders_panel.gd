@@ -1,0 +1,129 @@
+extends RefCounted
+
+const GROWTH = Rect2(1232, 523, 310, 55)
+const CLOSE = Rect2(673, 650, 254, 52)
+const HINTS = {"连续": "连续满足口粮与热力，中断重计", "生产": "接令后累计产量，不扣库存", "交付": "提交时扣除所列物资", "拥有": "提交时检查村庄现状"}
+
+
+func card(j):
+	return Rect2(32 + j * 365, 510, 357, 165)
+
+
+func click(ui, p):
+	var g = ui.game
+	var orders = g.orders
+	if GROWTH.has_point(p):
+		ui.show_panel("growth")
+		return true
+	if g.finished():
+		return false
+	for j in 2:
+		if not card(j).has_point(p):
+			continue
+		ui.clear_selection()
+		if orders.selected == j:
+			if orders.ready(g):
+				ui.spend(orders.cost(), orders.claim.bind(g))
+			else:
+				g.message = HINTS[orders.current().type] + "。达标后再提交。"
+		elif not g.locked():
+			if orders.selected >= 0:
+				ui.show_panel("switch_order", j)
+			else:
+				orders.accept(g, j)
+		return true
+	return false
+
+
+func draw_cards(ui):
+	var g = ui.game
+	var orders = g.orders
+	var stage = orders.completed.size()
+	if g.finished():
+		ui.box(Rect2(32, 510, 722, 165), "243d40", 13, ui.GOLD)
+		ui.mid(44, 552, 698, "万妖谷  ·  " + ("大王归来" if g.won() else "未能渡过天劫"), 28, ui.GOLD, true)
+		ui.mid(44, 595, 698, "历时 %d 个月   ·   完成 %d 道任务" % [g.turns, stage], 19)
+		var text = "、".join(orders.completed) if stage else "重新开局，选择第一道任务。"
+		ui.mid(44, 637, 698, text, 18, ui.MUTE)
+		return
+	for j in 2:
+		var r = card(j)
+		var x = r.position.x
+		var active = orders.selected == j
+		var ready = active and orders.ready(g)
+		var other = orders.selected >= 0 and not active
+		var o = orders.offers[stage][j]
+		var tone = ui.GREEN if active else (ui.MUTE if other else ui.GOLD)
+		var focus = ui.hovered(r) and not (other and g.locked())
+		ui.box(r, "254e42" if active else "213a3e", 12, ui.PAPER if focus else tone, 2 if active or focus else 1)
+		ui.box(Rect2(x + 12, 521, 69, 28), tone, 6)
+		ui.mid(x + 12, 535, 69, o.type, 16, ui.INK, true)
+		ui.txt(x + 93, 535, 244, o.name, 22, ui.PAPER, HORIZONTAL_ALIGNMENT_LEFT, true)
+		var goals = []
+		for k in o.goals:
+			var value = orders.count(g, o, k) if active or o.type in ["拥有", "交付"] else 0
+			goals.append("%s %d/%d" % [k, value, o.goals[k]] + (" 月" if o.type == "连续" else ""))
+		ui.mid(x + 9, 568, 339, "  ·  ".join(goals), 19, tone, true)
+		ui.mid(x + 9, 597, 339, HINTS[o.type], 16, ui.MUTE)
+		var action = "提交任务" if ready else ("进行中" if active else ("改接" if other else "接取"))
+		if other and g.locked():
+			action = "已关闭"
+		var reward = g.material_label(o.reward) + " 和伙伴" if o.reward else "本局通关"
+		ui.box(Rect2(x + 10, 620, 337, 43), tone if ready or focus else ui.INK, 8)
+		ui.mid(x + 12, 641, 333, action + "   ·   " + reward, 18, ui.INK if ready or focus else tone, true)
+
+
+func draw_progress(ui):
+	var g = ui.game
+	var orders = g.orders
+	var done = orders.completed.size()
+	var x = 1210
+	ui.box(Rect2(x, 267, 354, 412), "1e4142", 16, "816f4d")
+	ui.tower(x, 267, done, g.alert.stage())
+	ui.mid(x, 416, 354, "大王任务   ·   %d / %d" % [done, orders.goal], 24, ui.GOLD, true)
+	for j in orders.goal:
+		ui.box(Rect2(x + 24 + 62 * j, 440, 57, 10), ui.GOLD if j < done else ui.INK, 5)
+	var note = "左侧两道任务任选其一"
+	if g.finished():
+		note = "本局通关  ·  大王归来" if g.won() else "本局结束  ·  妖村覆灭"
+	elif orders.selected >= 0:
+		note = orders.current().name + ("  ·  点击任务卡提交" if orders.ready(g) else "  ·  进行中")
+	ui.mid(x + 12, 472, 330, note, 20, ui.PAPER, true)
+	var hint = "完成本轮任务即可通关"
+	if done < orders.goal - 1:
+		var entering = g.kinds.size() < g.pop_limit()
+		var gain = g.Alert.ORDERS[done] + int(entering)
+		hint = "伙伴入村" if entering else "伙伴等候"
+		if not g.alert.besieged():
+			hint += "  ·  触发天劫" if g.alert.value + gain >= g.Alert.LIMIT else "  ·  共增 %d 警戒" % gain
+	if g.finished():
+		hint = "已解锁能力下局生效" if g.won() else "已解锁的大王能力保留"
+	ui.mid(x + 12, 502, 330, g.profile.error if g.profile.error else hint, 16, ui.MUTE)
+	var powers = g.profile.POWERS
+	var wins = g.profile.wins
+	var label = "大王能力   %d / %d   ›" % [mini(wins, powers.size()), powers.size()]
+	if g.won() and wins in range(1, powers.size() + 1):
+		label = "解锁「%s」  ·  查看能力 ›" % powers[wins - 1].name
+	ui.box(GROWTH, "3b6557" if ui.hovered(GROWTH) else "2c5250", 10, ui.GOLD)
+	ui.mid(x + 22, 550, 310, label, 20, ui.GOLD, true)
+
+
+func draw_growth(ui):
+	var profile = ui.game.profile
+	ui.draw_rect(Rect2(0, 0, 1600, 900), Color("091c22dc"))
+	ui.box(Rect2(324, 153, 952, 590), "193b3d", 20, ui.GOLD, 2)
+	ui.mid(345, 220, 910, "大王能力   ·   已通关 %d 次" % profile.wins, 34, ui.GOLD, true)
+	ui.mid(345, 272, 910, "能力在下一局自动生效，可叠加。重新开局保留已解锁的能力。", 19)
+	for i in profile.POWERS.size():
+		var power = profile.POWERS[i]
+		var y = 349 + i * 93
+		var enabled = i < profile.wins
+		var tone = ui.GREEN if enabled else ui.MUTE
+		ui.box(Rect2(386, y - 38, 828, 76), "264d45" if enabled else ui.INK, 10, tone)
+		ui.symbol(429, y, power.resource)
+		ui.txt(473, y, 170, power.name, 23, ui.GOLD, HORIZONTAL_ALIGNMENT_LEFT, true)
+		ui.txt(655, y, 274, "开局 %s +%d" % [power.resource, power.amount], 20)
+		ui.mid(936, y, 235, "已解锁" if enabled else "累计通关 %d 次解锁" % (i + 1), 18, tone)
+	ui.mid(380, 611, 840, profile.error if profile.error else "通关后自动保存到本机。每局的地图、建筑和任务单独计算。", 17, ui.MUTE)
+	ui.box(CLOSE, ui.PAPER if CLOSE.has_point(ui.pointer) else ui.GOLD)
+	ui.mid(673, 676, 254, "返回棋盘", 21, ui.INK, true)

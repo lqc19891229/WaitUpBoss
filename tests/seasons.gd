@@ -42,9 +42,8 @@ func check_calendar():
 			check(burned == 18, "annual fuel")
 			burned = 0
 	check(g.calendar().year == 3 and g.calendar().month == 1, "new year")
-	g.level = 4
-	g.stock["灵力"] = 30
-	g.unseal()
+	Fixture.final_order(g)
+	check(Fixture.complete(g), "final order")
 	check(g.won() and g.calendar().date == "第 2 年 · 12 月", "victory date")
 	check(not g.end_turn() and g.turns == 24, "won game stops")
 
@@ -54,7 +53,7 @@ func check_yields():
 	var outputs = {
 		0: [3, 4, 3, 2], 1: [3, 5, 4, 1], 2: [4, 3, 5, 1],
 		3: [2, 3, 2, 1], 4: [4, 3, 2, 1], 13: [6, 6, 7, 6],
-		14: [2, 2, 3, 2], 15: [2, 2, 2, 2], 18: [1, 1, 1, 1], 19: [2, 2, 2, 2]
+		14: [2, 2, 3, 2], 15: [2, 2, 2, 2]
 	}
 	for i in outputs:
 		var g = Fixture.village()
@@ -62,11 +61,10 @@ func check_yields():
 		g.stock["木板"] = 3
 		g.stock["石砖"] = 2
 		g.stock["粮食"] = 10
-		g.stock["贡品"] = 1
 		var build = {3: "采石场", 4: "采药棚", 14: "酿酒坊", 15: "锯木坊"}
 		if i in build:
 			check(g.build(i, build[i]), "build " + build[i])
-		g.move_unit(1 if i == 19 else 3, i)
+		g.move_unit(3, i)
 		for season in 4:
 			g.turns = 3 * season
 			var preview = g.simulate()

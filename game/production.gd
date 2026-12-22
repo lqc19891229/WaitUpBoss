@@ -12,7 +12,7 @@ var edible = {"熟食": true, "野果": true, "粮食": true}
 var protect_meals = true
 # 开工前检查库存，独立于配方扣款后的最低保留量。
 var stop_below = {"粮食": 0, "木材": 0}
-# 上回合短缺只影响这回合的工坊与灵境。后山不受短缺影响。
+# 上回合短缺只影响这回合的工坊。后山不受短缺影响。
 var penalty = 0
 
 
@@ -99,9 +99,9 @@ func inspect_batch(stock, key, tier, bonus, limit, mouths, sharing, wood_floor):
 	var r = Recipes.BOOK[key]
 	var product = r.product
 	var cost = Recipes.inputs(key, tier)
-	if product == "贡品" and stock["粮食"] < stop_below["粮食"]:
+	if product == "酒水" and stock["粮食"] < stop_below["粮食"]:
 		return {"reason": "粮食低于%d" % stop_below["粮食"]}
-	if cost and product not in ["贡品", "灵力"] and stock["木材"] < stop_below["木材"]:
+	if cost and stock["木材"] < stop_below["木材"]:
 		return {"reason": "木材低于%d" % stop_below["木材"]}
 	var amount = Recipes.amount(key, tier, bonus)
 	if cost:
@@ -115,7 +115,7 @@ func inspect_batch(stock, key, tier, bonus, limit, mouths, sharing, wood_floor):
 			return {"reason": "为伐木场留木"}
 		if stock[k] - cost[k] < reserve[k]:
 			return {"reason": "保留" + k}
-	if product == "贡品" and protect_meals:
+	if product == "酒水" and protect_meals:
 		var available = meal_count(stock, {}, sharing)
 		if meal_count(stock, cost, sharing) < mini(available, mouths):
 			return {"reason": "优先留饭"}
@@ -236,18 +236,7 @@ func simulate(game):
 	var yields = []
 	for row in game.ROWS:
 		yields.append({})
-	# 棋盘行序已经是后山、村落、工坊、灵境。把所有祭坛移到队尾即可，
-	# 其余建筑及祭坛内部仍各自保持从左到右的顺序。
-	var producers = []
-	var altars = []
-	for i in plans.size():
-		if not plans[i]:
-			continue
-		if game.buildings[i] == "祭坛":
-			altars.append(i)
-		else:
-			producers.append(i)
-
+	# 依格号先采集后加工，同月可以用刚入库的原料。
 	var stopped = game.locked()
 	var emergency = "" if stopped else emergency_resource(game)
 	var gathered = false
@@ -257,7 +246,9 @@ func simulate(game):
 		gathered = true
 
 	var wood_floor = game.logging_reserve()
-	for i in producers + altars:
+	for i in plans.size():
+		if not plans[i]:
+			continue
 		if stopped:
 			details[i] = {"status": "结算结束", "key": "", "amount": 0, "extra": "", "reasons": {}}
 			continue

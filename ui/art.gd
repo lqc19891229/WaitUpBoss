@@ -187,16 +187,6 @@ func symbol(x, y, resource):
 			line(x - 8, y - 12, x + 8, y - 12, "e85746", 5)
 			poly(x, y, [-7, 3, 0, -4, 7, 3, 0, 10], "ffcc73")
 			dot(x, y + 3, 3, "b54a37")
-		"贡品":
-			box(Rect2(x - 12, y - 5, 24, 17), "b74e36", 3, "ec975a")
-			box(Rect2(x - 14, y - 9, 28, 7), "ed7954", 2)
-			line(x, y - 9, x, y + 11, "ffda8c", 4)
-			for side in [-1, 1]:
-				poly(x, y, [0, -8, side * 6, -15, side * 11, -11, side * 9, -7], "ffd689")
-			dot(x, y - 9, 3, "ffe8a6")
-		"灵力":
-			poly(x, y, [0, -17, 11, 0, 6, 12, 0, 15, -9, 10, -11, 1], "5ccfc7")
-			poly(x, y, [0, -13, 5, 2, -1, 9, -5, 3], "e7fff0")
 
 
 func wheat(x, y):
@@ -240,7 +230,7 @@ func hut(x, y, row, building):
 		line(x - 22, y - 11, x, y - 26, accent, 5)
 		line(x, y - 26, x + 22, y - 11, accent, 5)
 	line(x - 25, y + 23, x + 25, y + 23, "88634c", 4)
-	var icons = {"医馆": "药品", "食堂": "熟食", "灵膳坊": "熟食", "仙酿坊": "酒水", "炼丹房": "灵草"}
+	var icons = {"医馆": "药品", "食堂": "熟食"}
 	if building in icons:
 		symbol(x, y - 7, icons[building])
 	elif building == "简易工坊":

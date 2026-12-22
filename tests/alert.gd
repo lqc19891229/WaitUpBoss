@@ -41,14 +41,14 @@ func test_sources():
 	var kind = g.offer(8)[0]
 	check(a.value == 5 and g.recruit(8, kind) and a.value == 6, "recruit, not offer")
 	for expected in [10, 14, 19, 27]:
-		g.unseal()
-		check(a.value == expected, "seal and actual arrivals")
+		check(Fixture.complete(g), "claim")
+		check(a.value == expected, "order and actual arrivals")
 	check(g.waiting.size() == 3 and a.totals["入村"] == 2, "waiting outside")
 	check(g.build(9, "简陋住房") and a.value == 30 and g.waiting.size() == 1, "new beds and arrivals")
 	check(not g.build(9, "招妖幡") and a.value == 30, "failed housing rollback")
 	check(g.upgrade(9) and a.value == 32 and not g.waiting, "last arrival")
-	g.unseal()
-	check(g.won() and a.value == 32 and a.totals["解封"] == 20, "fifth seal wins")
+	check(Fixture.complete(g), "claim")
+	check(g.won() and a.value == 32 and a.totals["任务"] == 20, "fifth order wins")
 	for n in [0, 19, 20, 39, 40, 59, 60, 79, 80, 99, 100]:
 		var state = g.Alert.new()
 		state.record("季度", n, 0)
@@ -68,9 +68,9 @@ func test_hide():
 			var stock = g.stock.duplicate()
 			check(not g.hide_aura(0) and stock == g.stock and g.alert.hidden_year == 0, "no partial charge")
 			g.stock["灵草"] = 3
-			check(g.hide_aura(0) and g.alert.value == 1 and g.stock["贡品"] == 97 and g.stock["灵草"] == 0, "December concealment")
-			check(not g.hide_aura(1) and g.stock["灵力"] == 100 and g.turns == 11, "shared annual limit")
-	check(g.alert.value == 3 and g.hide_aura(1) and g.stock["灵力"] == 94, "January alternative")
+			check(g.hide_aura(0) and g.alert.value == 1 and g.stock["药品"] == 97 and g.stock["灵草"] == 0, "December concealment")
+			check(not g.hide_aura(1) and g.stock["铜钱"] == 100 and g.turns == 11, "shared annual limit")
+	check(g.alert.value == 3 and g.hide_aura(1) and g.stock["铜钱"] == 94, "January alternative")
 	check(g.alert.value == 0 and g.alert.totals["隐匿"] == -8, "clamp and ledger")
 
 
@@ -89,7 +89,6 @@ func test_time_pressure():
 
 func test_siege():
 	var g = supplied()
-	g.stock["灵力"] = 0
 	g.turns = 2
 	g.alert.record("季度", 99, 2)
 	check(not g.end_turn() and g.alert.value == 99, "idle quarter end")
@@ -104,7 +103,7 @@ func test_siege():
 		check(g.end_turn() and g.alert.left(g.turns) == left, "one month per settlement")
 		check(g.lost() == (left == 0), "loss on third settlement only")
 	var stock = g.stock.duplicate()
-	g.unseal()
+	check(not g.orders.claim(g), "loss locks orders")
 	g.move_unit(0, -1)
 	check(g.slots[0] == 0 and not g.end_turn() and not g.move_building(14, 15), "loss locks board")
 	check(not g.demolish(14) and not g.upgrade(14) and not g.build(15, "简易厨房") and g.stock == stock, "loss locks purchases")
@@ -112,10 +111,10 @@ func test_siege():
 	g = supplied()
 	g.alert.record("新建", 99, 0)
 	check(g.build(14, "简易厨房") and g.alert.left(0) == 3, "construction can trigger siege")
-	g.unseal()
+	Fixture.complete(g)
 	check(g.alert.deadline == 3 and g.alert.value == 100, "unlock cannot extend siege")
 	for i in 4:
-		g.unseal()
+		check(Fixture.complete(g), "claim")
 	check(g.won() and not g.lost() and not g.end_turn(), "rescue during siege")
 
 
@@ -129,7 +128,7 @@ func run():
 	var g = supplied()
 	ui.game = g
 	g.alert.record("季度", 10, 0)
-	g.production.reserve["贡品"] = 100
+	g.production.reserve["药品"] = 100
 	ui.click(ui.watch.BADGE.get_center())
 	await process_frame
 	await process_frame
@@ -137,13 +136,12 @@ func run():
 	ui.click(ui.watch.METHODS[0].get_center())
 	check(ui.dialog == "spend", "confirm reserve")
 	ui.click(ui.CANCEL.get_center())
-	check(g.alert.hidden_year == 0 and g.stock["贡品"] == 100, "cancel concealment")
+	check(g.alert.hidden_year == 0 and g.stock["药品"] == 100, "cancel concealment")
 	ui.click(ui.watch.BADGE.get_center())
 	ui.click(ui.watch.METHODS[0].get_center())
 	ui.click(ui.CONFIRM.get_center())
-	check(g.alert.value == 5 and g.stock["贡品"] == 97, "confirmed concealment")
+	check(g.alert.value == 5 and g.stock["药品"] == 97, "confirmed concealment")
 	g.alert.record("新建", 95, 0)
-	g.stock["灵力"] = 0
 	g.move_unit(0, 0)
 	for i in 3:
 		ui.click(ui.END_TURN.get_center())
@@ -159,17 +157,18 @@ func run():
 	check(ui.game.turns == 0 and ui.game.alert.value == 0 and not ui.game.locked(), "new village")
 	g = supplied()
 	ui.game = g
-	g.level = 4
-	g.stock["灵力"] = 21
-	g.move_unit(3, 19)
+	Fixture.final_order(g)
+	g.orders.progress = {"熟食": 60, "木板": 8}
+	check(g.build(14, "锯木坊"), "final sawmill")
+	g.move_unit(3, 14)
 	g.alert.record("季度", 100, 0)
 	for i in 3:
 		ui.click(ui.END_TURN.get_center())
-	check(g.deadline_reached() and not g.finished() and g.stock["灵力"] == 30, "third batch usable")
+	check(g.deadline_reached() and not g.finished() and g.orders.ready(g), "third batch usable")
 	ui.click(ui.END_TURN.get_center())
 	check(g.turns == 3 and not ui.dialog, "no fourth month")
-	ui.click(ui.SEAL.get_center())
-	check(g.won() and not g.lost() and g.stock["灵力"] == 0, "manual victory at deadline")
+	ui.click(ui.orders_panel.card(0).get_center())
+	check(g.won() and not g.lost() and g.profile.wins == 1, "manual victory at deadline")
 	ui.queue_free()
 	print("Alert checks: ", checks, ", failures: ", failures)
 	quit(1 if failures else 0)

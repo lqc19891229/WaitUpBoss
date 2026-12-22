@@ -43,7 +43,7 @@ func test_maps():
 	var played_without = {"果园": 0, "稻田": 0, "灵草": 0, "黏土": 0}
 	for n in 1000:
 		var g = Village.new(n)
-		check(g.terrain.size() == 8 and g.buildings.size() == 23, "plot count")
+		check(g.terrain.size() == 8 and g.buildings.size() == 18, "plot count")
 		check(g.terrain == Village.new(n).terrain, "reproducible seed")
 		check("松树林" in g.terrain and "岩石群" in g.terrain, "wood and stone")
 		check("野果丛" in g.terrain or "肥沃土地" in g.terrain, "food")
@@ -60,7 +60,7 @@ func test_maps():
 		check(special == 2, "two special plots")
 		var food = "稻田" if "稻田" in g.buildings else "果园"
 		check(g.buildings.count(food) == 1 and g.buildings.count("伐木场") == 1, "starter economy")
-		check(g.buildings.count("") == 18, "five prebuilt")
+		check(g.buildings.count("") == 15, "three prebuilt")
 		starts[g.buildings.find("伐木场")] = true
 		for b in missing:
 			if b not in available:
@@ -79,7 +79,7 @@ func test_maps():
 			played_without["黏土"] += 1
 		if "采药棚" not in available and not extra_herbs:
 			played_without["灵草"] += 1
-		# 从零开采、锯板、制砖，升级厨房与食物建筑后再解封。
+		# 从零开采、锯板、制砖，升级厨房与食物建筑后再完成任务。
 		var farm = g.buildings.find(food)
 		var mine = g.terrain.find("岩石群")
 		check(g.build(mine, "采石场"), "build quarry")
@@ -89,7 +89,7 @@ func test_maps():
 		g.move_unit(3, mine)
 		g.production.reserve["木材"] = 2
 		var brewed = false
-		var offered = false
+		g.production.protect_meals = false
 		for t in 100:
 			trade_industry(g)
 			if g.trade.unlocked("锯木坊") and not g.buildings[14] and g.stock["木材"] >= 4:
@@ -122,20 +122,22 @@ func test_maps():
 				else:
 					g.move_unit(3, 17)
 			else:
-				g.move_unit(3, 19 if g.stock["贡品"] or g.kinds.size() > 4 else 18)
-				if g.kinds.size() > 4:
-					g.move_unit(4, 18)
+				var stage = g.orders.completed.size()
+				if g.orders.selected == -1:
+					g.orders.accept(g, 0)
+				if stage == 2 and g.stock["石砖"] < 4:
+					g.move_unit(3, 15 if g.stock["石材"] >= 2 else mine)
+				else:
+					g.move_unit(3, 14)
 			var preview = g.simulate()
 			if 17 in preview.active:
 				brewed = preview.details[17].key in ["陈年米酒", "陈年果酒"]
-			if 18 in preview.active and preview.details[18].key == "百年佳酿":
-				offered = true
 			check(g.end_turn() and g.stock == preview.stock, "turn %d seed %d" % [t, n])
-			if g.stock["灵力"] >= Village.COSTS[g.level]:
-				g.unseal()
+			if g.orders.ready(g):
+				check(g.orders.claim(g), "submit industrial order")
 			if g.won():
 				break
-		check(g.trade.learned.size() == 4 and brewed and offered and g.won(), "industrial win seed %d" % n)
+		check(g.trade.learned.size() == 4 and brewed and g.won(), "industrial win seed %d" % n)
 		rounds[food].append(g.turns)
 		alerts.append(g.alert.value)
 		check(g.alert.value == mini(100, g.turns / 3 * 2 + 5 + 6 + 2 + 20), "industrial alert ledger")

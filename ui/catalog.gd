@@ -134,9 +134,7 @@ func draw_build(ui):
 		var summary = g.describe(b, 0, g.site_bonus(ui.plot)) if row < 2 else ""
 		if row == 0 and g.extra_product(ui.plot):
 			summary += " + 1灵草"
-		if row == 3:
-			summary = Buildings.TIPS[b]
-		elif row == 2:
+		if row == 2:
 			var routes = {}
 			for key in Recipes.BUILDINGS[b]:
 				var product = Recipes.BOOK[key].product
