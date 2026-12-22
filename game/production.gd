@@ -95,7 +95,7 @@ func at_target(stock, product, local_limit = 0):
 
 
 # 纯计算。只以传入的临时库存为准，试算失败不会预扣任何材料。
-func inspect_batch(stock, key, tier, bonus, limit, mouths, sharing):
+func inspect_batch(stock, key, tier, bonus, limit, mouths, sharing, wood_floor):
 	var r = Recipes.BOOK[key]
 	var product = r.product
 	var cost = Recipes.inputs(key, tier)
@@ -111,6 +111,8 @@ func inspect_batch(stock, key, tier, bonus, limit, mouths, sharing):
 	for k in cost:
 		if stock[k] < cost[k]:
 			return {"reason": "缺%d%s" % [cost[k] - stock[k], k]}
+		if k == "木材" and stock[k] - cost[k] < wood_floor:
+			return {"reason": "为伐木场留木"}
 		if stock[k] - cost[k] < reserve[k]:
 			return {"reason": "保留" + k}
 	if product == "贡品" and protect_meals:
@@ -128,7 +130,7 @@ func apply_batch(stock, key, batch):
 
 
 # 每个生产建筑每次只做一批。为面板同时计算所有路线的阻塞原因。
-func plan_step(stock, i, tier, bonus, staffed, mouths, weather, sharing):
+func plan_step(stock, i, tier, bonus, staffed, mouths, weather, sharing, wood_floor):
 	var plan = plans[i]
 	var step = {"key": "", "amount": 0, "status": "", "reasons": {}}
 	if plan.paused:
@@ -139,7 +141,7 @@ func plan_step(stock, i, tier, bonus, staffed, mouths, weather, sharing):
 	for key in plan.order:
 		var product = Recipes.BOOK[key].product
 		var adjustment = bonus + Recipes.weather_bonus(key, weather)
-		var batch = inspect_batch(stock, key, tier, adjustment, plan.limits.get(product, 0), mouths, sharing)
+		var batch = inspect_batch(stock, key, tier, adjustment, plan.limits.get(product, 0), mouths, sharing, wood_floor)
 		var blocked = batch.reason
 		if key in plan.disabled:
 			blocked = "已禁用"
@@ -160,8 +162,8 @@ func plan_step(stock, i, tier, bonus, staffed, mouths, weather, sharing):
 
 # 无对应生产建筑时，只允许一只手牌小妖应急采集，优先补足重建伐木场的木材。
 func emergency_resource(game):
-	# 起手木材还没领取时，不用应急采集跳过第一回合。
-	if game.card_mode and game.turns == 0 and not game.cards.hand[0].used:
+	# 卡牌棋盘只有派到建筑岗位的小妖会生产，待命小妖不自动采集。
+	if game.card_mode:
 		return ""
 	if "伐木场" not in game.buildings and game.stock["木材"] < game.BUILD_COST:
 		return "木材"
@@ -254,13 +256,14 @@ func simulate(game):
 		yields[0][emergency] = 1
 		gathered = true
 
+	var wood_floor = game.logging_reserve()
 	for i in producers + altars:
 		if stopped:
 			details[i] = {"status": "结算结束", "key": "", "amount": 0, "extra": "", "reasons": {}}
 			continue
 		var bonus = game.worker_bonus(i) + game.site_bonus(i)
 		bonus += game.output_bonus(game.buildings[i], calendar)
-		var step = plan_step(stock, i, game.tiers[i], bonus, game.worker_kind(i) >= 0, meals, calendar.weather, sharing)
+		var step = plan_step(stock, i, game.tiers[i], bonus, game.worker_kind(i) >= 0, meals, calendar.weather, sharing, wood_floor)
 		step.extra = ""
 		details[i] = step
 		if not step.key:

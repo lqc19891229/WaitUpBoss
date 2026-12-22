@@ -75,7 +75,7 @@ func _init(seed_value = null, use_card_board = false):
 	var opening = {}
 	var food = Terrain.SITES[landscape.food].options[0]
 	if card_mode:
-		message = "① 点木材牌入库　② 点松树林合成伐木场　③ 放下建筑牌，再给它指派野猪妖。"
+		message = "从下方选松树林放到绿色资源格，再到右侧同号格建伐木场，派野猪妖开工。"
 		var rng = RandomNumberGenerator.new()
 		rng.seed = hash(["villagers", map_seed])
 		var farmers = 1 if food == "稻田" else 5
@@ -87,7 +87,9 @@ func _init(seed_value = null, use_card_board = false):
 		message = "先派小妖去伐木场、%s和简易厨房。" % food
 	for key in RESOURCES:
 		stock[key] = 0
-	stock["木材"] = 0 if card_mode else 3
+	stock["木材"] = 12 if card_mode else 3
+	if card_mode:
+		stock["粮食"] = 6
 	# 普通春季果园只产 3 果，补齐第一批烤山果。
 	if not card_mode and food == "果园":
 		stock["野果"] = 1
@@ -115,16 +117,26 @@ static func row_size(row):
 	return MOUNTAIN_SIZE if row == 0 else COLS
 
 
-func site(i):
+# 卡牌棋盘左四格只放资源，右四格按编号取得资源的建筑选项和产量修正。
+func site_name(i):
 	if i < 0 or i >= MOUNTAIN_SIZE:
-		return {}
-	return Terrain.SITES[terrain[i]]
+		return ""
+	if not card_mode:
+		return terrain[i]
+	var card_id = cards.sources[i % cards.SITE_COUNT]
+	return terrain[card_id] if card_id >= 0 else ""
+
+
+func site(i):
+	return Terrain.SITES.get(site_name(i), {})
 
 
 func options_at(i):
 	if i < 0 or i >= BOARD_SIZE:
 		return []
-	return site(i).options if i < MOUNTAIN_SIZE else OPTIONS[row_of(i)]
+	if card_mode and i < cards.SITE_COUNT:
+		return []
+	return site(i).get("options", []) if i < MOUNTAIN_SIZE else OPTIONS[row_of(i)]
 
 
 func calendar():
@@ -167,6 +179,8 @@ func site_effect(i):
 
 
 func site_label(i):
+	if card_mode and i < MOUNTAIN_SIZE:
+		return "采集建筑 %d  /  %s" % [1 + i % cards.SITE_COUNT, site_name(i)]
 	var text = "%s · 第 %d 格" % [ROWS[row_of(i)][0], i - row_start(row_of(i)) + 1]
 	if i < MOUNTAIN_SIZE:
 		text += "  /  " + terrain[i]
@@ -315,10 +329,12 @@ func move_error(source, target):
 		return "请选择棋盘内的地块。"
 	if not buildings[source] or source == target or row_of(source) != row_of(target):
 		return "请在同一区域选择其他格子。"
+	if card_mode and target < MOUNTAIN_SIZE and not options_at(target):
+		return "请选择已有对应资源的采集建筑格。"
 	if buildings[source] not in options_at(target):
-		return "%s无法迁入%s。" % [buildings[source], terrain[target]]
+		return "%s无法迁入%s。" % [buildings[source], site_name(target)]
 	if buildings[target] and buildings[target] not in options_at(source):
-		return "无法交换，%s不能建在%s。" % [buildings[target], terrain[source]]
+		return "无法交换，%s不能建在%s。" % [buildings[target], site_name(source)]
 	return ""
 
 
@@ -340,6 +356,23 @@ func move_building(source, target):
 	active.clear()
 	message = "已调整建筑顺序，小妖、等级和生产设置一起移动。"
 	return true
+
+
+# 卡牌局没有自动捡木。无伐木场时保留建第一座的费用，防止村庄失去木材来源。
+func logging_reserve(excluded = -1):
+	if not card_mode:
+		return 0
+	var count = buildings.count("伐木场")
+	if excluded >= 0 and buildings[excluded] == "伐木场":
+		count -= 1
+	return 0 if count else BUILD_COST
+
+
+func building_reserve_error(b, cost, excluded = -1):
+	var wood = cost.get("木材", 0)
+	if b != "伐木场" and wood and stock["木材"] - wood < logging_reserve(excluded):
+		return "需为伐木场留出 %d 木材。" % BUILD_COST
+	return ""
 
 
 func build_cost(b):
@@ -402,8 +435,13 @@ func _construct(i, b, cost, prepaid = false):
 	if not trade.unlocked(b):
 		message = "还未学会建造%s，去山下商路购买蓝图。" % b if b in trade.deck else "%s蓝图本局不售。" % b
 		return false
-	if not prepaid and not pay_materials(cost):
-		return false
+	if not prepaid:
+		var protected = building_reserve_error(b, cost, i)
+		if protected:
+			message = protected
+			return false
+		if not pay_materials(cost):
+			return false
 	var old = buildings[i]
 	var old_tier = tiers[i]
 	buildings[i] = b
@@ -468,6 +506,8 @@ func demolition_preview(i):
 		var count = floori(invested[i][key] * 0.5)
 		if count > 0:
 			refund[key] = count
+	if buildings[i] == "伐木场" and stock["木材"] + refund.get("木材", 0) < logging_reserve(i):
+		return {"error": "拆除后不足 3 木材重建伐木场，请先伐木。", "refund": refund}
 	return {"error": housing_error(i), "refund": refund}
 
 
@@ -485,7 +525,7 @@ func demolish(i):
 		stock[key] += preview.refund[key]
 	message = "已拆除%s。" % buildings[i]
 	if i < MOUNTAIN_SIZE:
-		message += "%s 已保留，可重新开发。" % terrain[i]
+		message += "%s 已保留，可重新开发。" % site_name(i)
 	if id >= 0:
 		message += "%s 已回到手牌。" % YAO[kinds[id]]
 	if cards.guest_plot == i:
@@ -506,7 +546,7 @@ func move_unit(id, target):
 	if source == target or (source == -1 and id not in hand):
 		return
 	if target >= 0 and not buildings[target]:
-		message = "这里只是空地，先建一座建筑。"
+		message = "请先在建筑区建好建筑，再指派小妖。"
 		return
 	var other = slots[target] if target >= 0 else -1
 	# 按换位后的总床位检查，避免交换相同加成时误判。

@@ -130,7 +130,10 @@ func maximum(game, key, buying):
 	var unit = price(key, buying)
 	if buying:
 		return mini(goods.get(key, 0), game.stock["铜钱"] / unit)
-	var spare = maxi(0, game.stock[key] - game.production.reserve[key])
+	var keep = game.production.reserve[key]
+	if key == "木材":
+		keep = maxi(keep, game.logging_reserve())
+	var spare = maxi(0, game.stock[key] - keep)
 	return mini(spare, money / unit)
 
 

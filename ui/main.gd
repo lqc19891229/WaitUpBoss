@@ -79,10 +79,10 @@ func job_rect(i):
 
 func card(i):
 	var pos = i % PAGE_SIZE
-	var x = 814 + (pos % 4) * 188
+	var x = 954 + (pos % 4) * 152
 	if game.hand.size() - (i / PAGE_SIZE) * PAGE_SIZE > 4:
-		return Rect2(x, 757 + (pos / 4) * 63, 179, 57)
-	return Rect2(x, 757, 179, 120)
+		return Rect2(x, 757 + (pos / 4) * 63, 145, 57)
+	return Rect2(x, 757, 145, 120)
 
 
 func visible_cards():
@@ -159,10 +159,14 @@ func _input(event):
 			if free and game.cards.has_building() and monthly.rect(game.cards.BUILDING).has_point(pointer):
 				game.cards.refund(game)
 			elif free and monthly.selected < 0 and monthly.pressed < 0:
+				if game.card_mode:
+					for slot in game.cards.SITE_COUNT:
+						if tile(slot).has_point(pointer):
+							game.cards.return_source(game, slot)
 				var guest = game.cards.guest_plot
 				if guest >= 0 and tile(guest).has_point(pointer):
 					game.cards.recall()
-					game.message = "帮工已召回，退还 1 次出牌机会。"
+					game.message = "帮工已召回，可重新指派。"
 				for i in game.BOARD_SIZE:
 					if game.slots[i] >= 0 and tile(i).has_point(pointer):
 						game.move_unit(game.slots[i], -1)
@@ -449,7 +453,16 @@ func click(p):
 	for i in game.slots.size():
 		var r = tile(i)
 		if r.has_point(p):
-			if not game.buildings[i]:
+			if game.card_mode and i < game.cards.SITE_COUNT:
+				clear_selection()
+				if game.site_name(i):
+					game.message = "资源格 %d 对应右侧 %d 号建筑格。未开发的资源可右键收回。" % [i + 1, i + 1]
+				else:
+					game.message = "先从下方本局资源牌中选一张，放进此格。"
+			elif game.card_mode and i < game.MOUNTAIN_SIZE and not game.site_name(i):
+				clear_selection()
+				game.message = "先将资源牌放进左侧 %d 号资源取得格。" % (i - game.cards.SITE_COUNT + 1)
+			elif not game.buildings[i]:
 				if selected >= 0:
 					game.message = "空地没有岗位，请先合成并放置建筑。"
 					clear_selection()
@@ -615,6 +628,49 @@ func _draw():
 		mid(810, 505, 154, "重新开始", 20, INK)
 
 
+# 顶排左侧放资源，右侧相同编号建采集建筑。只在建筑格显示岗位。
+func draw_source_pair(i):
+	var r = tile(i)
+	var x = r.position.x
+	var y = r.position.y
+	var count = game.cards.SITE_COUNT
+	var source = i < count
+	var num = i % count
+	var other = num + count if source else num
+	var land = game.site_name(i)
+	var highlight = hovered(r) or hovered(tile(other))
+	var tone = GREEN if source else GOLD
+	var label = "放入资源牌" if source else "等待资源"
+	var title = "资源取得  %d" if source else "采集建筑  %d"
+	var detail = "从下方选牌" if source else "对应资源格 %d" % (num + 1)
+	if land:
+		var buildings = " / ".join(game.options_at(num + count))
+		if source:
+			detail = land
+			label = game.site_effect(i) if game.site_bonus(i) else monthly.outputs(game, game.site(i))
+		else:
+			detail = buildings
+			label = "合成 · %d 木材" % game.BUILD_COST
+			if game.cards.has_building() and game.cards.can_place(game, game.cards.hand[game.cards.BUILDING].name, i):
+				label = "放置 " + game.cards.hand[game.cards.BUILDING].name
+				highlight = true
+			elif moving >= 0 and not game.move_error(moving, i):
+				label = "移到这里"
+				highlight = true
+	var fill = "224838" if source else "403b2d"
+	box(r, fill if land or highlight else "172f30", 12, PAPER if highlight else tone, 3 if highlight else 1)
+	box(Rect2(x + 6, y + 6, 126, 30), tone, 6)
+	mid(x + 6, y + 21, 126, title % (num + 1), 17, INK, true)
+	if source and land:
+		landscape_icon(x + 69, y + 70, land)
+	else:
+		dot(x + 69, y + 70, 24, INK)
+		mid(x + 40, y + 69, 58, "＋" if source or land else "—", 28, tone if source or land else MUTE)
+	mid(x + 4, y + 111, 130, detail, 17, PAPER if land else MUTE, true)
+	box(Rect2(x + 6, y + 128, 126, 29), INK, 6)
+	mid(x + 7, y + 142, 124, label, 16, tone if land or source else MUTE)
+
+
 func draw_grid(preview):
 	var worker = pressed if dragging else selected
 	for i in Village.BOARD_SIZE:
@@ -626,7 +682,11 @@ func draw_grid(preview):
 		var tone = TONES[row]
 		var hover = hovered(r)
 		var ready = moving >= 0 and not game.move_error(moving, i)
-		var border = GOLD if hover or ready or moving == i else tone
+		var paired = game.card_mode and row == 0 and i >= game.cards.SITE_COUNT and hovered(tile(i - game.cards.SITE_COUNT))
+		var border = GOLD if hover or ready or moving == i or paired else tone
+		if game.card_mode and row == 0 and not b:
+			draw_source_pair(i)
+			continue
 		if not b:
 			var special = row == 0 and game.site_bonus(i) > 0
 			var edge = GOLD if special else border
@@ -664,6 +724,9 @@ func draw_grid(preview):
 		else:
 			mid(x + 7, y + 23, 124, "＋ 指派小妖" if row != 1 else "＋ 可派助手", 16, GOLD if highlight else MUTE)
 		hut(x + 69, y + 75, row, b)
+		if game.card_mode and row == 0:
+			dot(x + 117, y + 61, 13, GOLD)
+			mid(x + 104, y + 61, 26, i - game.cards.SITE_COUNT + 1, 16, INK, true)
 		mid(x + 4, y + 111, 130, "%s · %d级" % [b, game.tiers[i] + 1], 17, PAPER, true)
 		var result = game.describe(b, game.tiers[i], game.worker_bonus(i))
 		if i in preview.details:
@@ -751,13 +814,15 @@ func draw_seals(preview):
 	elif preview.alert_gain and game.alert.value + preview.alert_gain == game.Alert.LIMIT:
 		end_label += "  ·  触发天劫"
 	elif preview.possible:
-		end_label += "  ·  抽新牌"
+		end_label += "  ·  换帮工"
 	mid(x + 26, 613, 302, end_label, 24, tint, true)
 	var summary = "%d 座开工  ·  净变化  贡品 %+d  灵力 %+d" % [
 		preview.active.size(), preview.delta["贡品"], preview.delta["灵力"]
 	]
 	if not preview.possible:
 		summary = "暂无产出，请检查岗位与配方"
+		if game.card_mode and game.cards.sources.count(-1) == game.cards.SITE_COUNT:
+			summary = "先从下方选一张资源牌放入绿色格"
 		if preview.emergency and not game.hand:
 			summary = "召回一只小妖应急采集" + preview.emergency
 	elif preview.gathered:
@@ -791,7 +856,7 @@ func draw_hand():
 					info = reason + "  请选择其他资源点。"
 				else:
 					info = "迁入%s  ·  %s  →  %s" % [
-						game.terrain[target], game.site_effect(moving), game.site_effect(target)
+						game.site_name(target), game.site_effect(moving), game.site_effect(target)
 					]
 				break
 	if selected >= 0:
@@ -807,7 +872,7 @@ func draw_hand():
 				if hovered(tile(i)) and game.buildings[i]:
 					info = game.site_label(i) + "  ·  " + game.site_effect(i) + "  ·  点建筑查看生产与升级，右键召回小妖。"
 	txt(40, 730, 1240, info, 18, PAPER)
-	txt(814, 701, 225, "常驻小妖   ·   待命 %d" % game.hand.size(), 19, GOLD, HORIZONTAL_ALIGNMENT_LEFT, true)
+	txt(954, 701, 205, "常驻小妖   ·   待命 %d" % game.hand.size(), 19, GOLD, HORIZONTAL_ALIGNMENT_LEFT, true)
 	if game.hand.size() > PAGE_SIZE:
 		for rect in [PAGE_LEFT, PAGE_RIGHT]:
 			box(rect, "375751" if hovered(rect) else INK, 8, MUTE)
@@ -819,11 +884,11 @@ func draw_hand():
 				25
 			)
 		mid(1364, 716, 101, "%d / %d" % [page + 1, 1 + (game.hand.size() - 1) / PAGE_SIZE], 17)
-	txt(1030, 701, 248 if game.hand.size() > PAGE_SIZE else 525, "自由派遣   ·   右键召回", 16, MUTE, HORIZONTAL_ALIGNMENT_RIGHT)
-	box(Rect2(804, 748, 764, 138), "19383c", 15, "355351")
+	txt(1160, 701, 130 if game.hand.size() > PAGE_SIZE else 390, "右键召回", 16, MUTE, HORIZONTAL_ALIGNMENT_RIGHT)
+	box(Rect2(944, 748, 624, 138), "19383c", 15, "355351")
 	if game.hand.is_empty():
-		mid(804, 797, 764, "常驻小妖全部在岗", 24, MUTE, true)
-		mid(804, 837, 764, "右键召回，或拖动小妖交换岗位。", 18, MUTE)
+		mid(944, 797, 624, "常驻小妖全部在岗", 24, MUTE, true)
+		mid(944, 837, 624, "右键召回，或拖动小妖交换岗位。", 18, MUTE)
 	for i in cards:
 		var r = card(i)
 		var uid = game.hand[i]
@@ -835,13 +900,13 @@ func draw_hand():
 		if r.size.y < 100:
 			var y = r.position.y
 			portrait(x + 29, y + 29, id, 20)
-			mid(x + 55, y + 17, 117, Village.YAO[id], 18, INK, true)
-			mid(x + 55, y + 40, 117, Village.JOB[id] + " +1", 15, INK)
+			mid(x + 52, y + 17, 89, Village.YAO[id], 18, INK, true)
+			mid(x + 52, y + 40, 89, Village.JOB[id] + " +1", 15, INK)
 		else:
-			portrait(x + 44, 800, id, 32)
-			txt(x + 85, 798, 90, Village.YAO[id], 22, INK, HORIZONTAL_ALIGNMENT_LEFT, true)
-			box(Rect2(x + 8, 834, 163, 34), INK, 8)
-			mid(x + 8, 851, 163, game.specialty(id), 17, tone)
+			portrait(x + 72, 791, id, 25)
+			mid(x + 3, 829, 139, Village.YAO[id], 19, INK, true)
+			box(Rect2(x + 6, 844, 133, 27), INK, 6)
+			mid(x + 6, 857, 133, Village.JOB[id] + " +1", 16, tone)
 
 
 func draw_dialog():

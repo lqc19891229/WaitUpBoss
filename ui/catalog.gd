@@ -101,7 +101,9 @@ func draw_build(ui):
 	var g = ui.game
 	var current = g.buildings[ui.plot]
 	var row = g.row_of(ui.plot)
-	var location = Buildings.ROWS[row][0] if row else g.terrain[ui.plot]
+	var location = Buildings.ROWS[row][0] if row else g.site_name(ui.plot)
+	if g.card_mode and row == 0:
+		location = g.site_label(ui.plot)
 	var title = "改建「%s」" % current if current else "选择建筑"
 	ui.txt(161, 111, 590, location + "   /   " + title, 30, ui.GOLD, HORIZONTAL_ALIGNMENT_LEFT, true)
 	ui.mid(785, 111, 650, "现有    %d 木材    %d 木板    %d 石砖    %d 铜钱" % [g.stock["木材"], g.stock["木板"], g.stock["石砖"], g.stock["铜钱"]], 20)

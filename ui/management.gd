@@ -163,7 +163,7 @@ func draw_demolition(ui):
 	ui.box(Rect2(442, 262, 716, 306), "193b3d", 20, "977e53", 2)
 	ui.mid(460, 315, 680, "拆除 %d 级%s？" % [g.tiers[i] + 1, g.buildings[i]], 29, ui.GOLD, true)
 	ui.mid(460, 368, 680, refund + "  ·  实际投入的 50%，逐项向下取整", 19, ui.PAPER)
-	var detail = "清空本格及其设置。" if i >= g.MOUNTAIN_SIZE else "保留%s，清除建筑及设置。" % g.terrain[i]
+	var detail = "清空本格及其设置。" if i >= g.MOUNTAIN_SIZE else "保留%s，清除建筑及设置。" % g.site_name(i)
 	if g.cards.guest_plot == i:
 		detail += "帮工牌和出牌次数将退回。"
 	elif g.slots[i] >= 0:
