@@ -138,7 +138,7 @@ func site_name(i):
 	var slot = i if i < Cards.SITE_COUNT else cards.links.find(i)
 	if slot < 0 or cards.sources[slot] < 0:
 		return ""
-	return terrain[cards.sources[slot]]
+	return cards.source_card(slot).get("name", "")
 
 
 func site(i):
@@ -190,6 +190,8 @@ func extra_product(i):
 
 
 func site_effect(i):
+	if not site_name(i):
+		return "缺少资源点"
 	if not site_bonus(i):
 		return "普通资源"
 	var text = "主产量 +%d" % site_bonus(i)
@@ -206,6 +208,8 @@ func site_label(i):
 		var slot = cards.links.find(i)
 		if slot >= 0:
 			label += "  /  资源 %d · %s" % [slot + 1, site_name(i)]
+		elif buildings[i] in OPTIONS[0]:
+			label += "  /  待接入资源"
 		return label
 	var text = "%s · 第 %d 格" % [ROWS[row_of(i)][0], i - row_start(row_of(i)) + 1]
 	if i < MOUNTAIN_SIZE:
@@ -710,6 +714,7 @@ func end_turn():
 	orders.record_month(self, result)
 	production.penalty = needs.next_penalty
 	stock = result.stock
+	var depletion = cards.consume(self, result.resource_usage) if card_mode else ""
 	active = result.active
 	turns += 1
 	trade.after_month(turns)
@@ -730,6 +735,8 @@ func end_turn():
 		message += "  ·  警戒 +%d" % result.alert_gain
 	if trade.present(self):
 		message += "  ·  %s到访，仅留本月" % trade.merchant
+	if depletion:
+		message = depletion + "  |  " + message
 	cards.deal(self)
 	if lost():
 		message = "妖村未能渡过天劫，完成了 %d 道任务。" % orders.completed.size()

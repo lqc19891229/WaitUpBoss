@@ -483,7 +483,7 @@ func click(p):
 				if linked >= 0:
 					manage(linked)
 				elif game.site_name(i):
-					game.message = "在建筑区任意空格建造%s。右键可收回此资源牌。" % "、".join(game.site(i).options)
+					game.message = "可建%s；右键收回空闲资源牌，保留剩余储量。" % "、".join(game.site(i).options)
 				else:
 					game.message = "先从下方本局资源牌中选一张，放进此格。"
 			elif not game.buildings[i]:
@@ -655,7 +655,7 @@ func _draw():
 		mid(810, 505, 154, "重新开始", 20, INK)
 
 
-func draw_source(i):
+func draw_source(i, preview):
 	var r = tile(i)
 	var x = r.position.x
 	var y = r.position.y
@@ -673,7 +673,15 @@ func draw_source(i):
 	txt(x + 68, y + 24, 145, land if land else "空闲资源格", 19, PAPER if land else MUTE, HORIZONTAL_ALIGNMENT_LEFT, true)
 	if land:
 		landscape_icon(x + 42, y + 74, land)
-		mid(x + 76, y + 56, 138, game.site_effect(i) if game.site_bonus(i) else monthly.outputs(game, game.site(i)), 16, tone)
+		var card = game.cards.source_card(i)
+		var will_deplete = preview.resource_usage.get(i, 0) >= card.remaining
+		var amount = "储量 %d/%d" % [card.remaining, card.capacity]
+		if will_deplete:
+			amount += " · 将耗尽"
+		var ink = "ffb697" if will_deplete else tone
+		mid(x + 76, y + 51, 138, amount, 15, ink)
+		box(Rect2(x + 79, y + 64, 132, 5), INK, 2)
+		box(Rect2(x + 79, y + 64, 132.0 * card.remaining / card.capacity, 5), ink, 2)
 	else:
 		dot(x + 42, y + 74, 23, INK)
 		mid(x + 18, y + 74, 48, "＋", 26, GREEN)
@@ -702,7 +710,7 @@ func draw_grid(preview):
 			hint = "更换资源   ·   点击左侧高亮的资源点，右键取消"
 		txt(475, 173, 716, hint, 16, MUTE, HORIZONTAL_ALIGNMENT_RIGHT)
 		for slot in start:
-			draw_source(slot)
+			draw_source(slot, preview)
 	for i in range(start, game.BOARD_SIZE):
 		var r = tile(i)
 		var x = r.position.x
@@ -744,6 +752,9 @@ func draw_grid(preview):
 		if slot >= 0:
 			box(Rect2(x + 89, y + 40, 31, 21), GREEN, 5)
 			mid(x + 89, y + 50, 31, "资%d" % (slot + 1), 13, INK, true)
+		elif game.card_mode and row == 0:
+			box(Rect2(x + 76, y + 40, 44, 21), "9b5742", 5)
+			mid(x + 76, y + 50, 44, "缺资源", 12, PAPER, true)
 		mid(x + 4, y + 102, 116, "%s · %d级" % [b, game.tiers[i] + 1], 16, PAPER, true)
 		var result = game.describe(b, game.tiers[i], game.worker_bonus(i))
 		if i in preview.details:

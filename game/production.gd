@@ -233,6 +233,7 @@ func simulate(game):
 	var stock = game.stock.duplicate()
 	var fired = []
 	var details = {}
+	var resource_usage = {}
 	var yields = []
 	for row in game.ROWS:
 		yields.append({})
@@ -255,6 +256,15 @@ func simulate(game):
 		if stopped:
 			details[i] = {"status": "结算结束", "key": "", "amount": 0, "extra": "", "reasons": {}}
 			continue
+		var source = -1
+		if game.card_mode and game.category(i) == 0:
+			source = game.cards.links.find(i)
+			if source < 0 or game.cards.source_card(source).get("remaining", 0) <= 0:
+				var reasons = {}
+				for key in plans[i].order:
+					reasons[key] = "缺少资源点"
+				details[i] = {"status": "缺少资源点", "key": "", "amount": 0, "extra": "", "reasons": reasons}
+				continue
 		var bonus = game.worker_bonus(i) + game.site_bonus(i)
 		bonus += game.output_bonus(game.buildings[i], calendar)
 		var step = plan_step(stock, i, game.tiers[i], bonus, game.worker_kind(i) >= 0, meals, calendar.weather, sharing, wood_floor)
@@ -262,6 +272,10 @@ func simulate(game):
 		details[i] = step
 		if not step.key:
 			continue
+		# 储量以主产物单位计，最后一批最多取剩余储量；不扣副产物。
+		if source >= 0:
+			step.amount = mini(step.amount, game.cards.source_card(source).remaining)
+			resource_usage[source] = step.amount
 		apply_batch(stock, step.key, step)
 		fired.append(i)
 		var product = Recipes.BOOK[step.key].product
@@ -292,6 +306,7 @@ func simulate(game):
 		"needs": needs,
 		"details": details,
 		"outputs": yields,
+		"resource_usage": resource_usage,
 		"emergency": emergency,
 		"gathered": gathered
 	}

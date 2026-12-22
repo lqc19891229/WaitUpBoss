@@ -145,6 +145,82 @@ func test_draw():
 	check(not g.place_crafted(7) and g.cards.refund(g), "placement revalidates changed source")
 
 
+func test_depletion():
+	var g = Village.new(164, true)
+	var d = g.cards
+	check(d.resource_deck.size() == 24 and d.discard_pile.is_empty(), "finite reserve deck at opening")
+	var ids = []
+	for c in d.resource_cards + d.resource_deck:
+		ids.append(c.id)
+		check(c.remaining == c.capacity and c.capacity > 0, "positive initial capacity")
+	check(ids.size() == 32 and ids.duplicate() == range(32), "unique resource instances")
+	check(d.resource_deck == Village.new(164, true).cards.resource_deck, "seed reproduces reserve deck")
+
+	# 百年古树最后一批不足产量，主产物受储量限制，副产物仍可产出。
+	g.terrain = ["百年古树", "松树林", "岩石群", "松树林", "肥沃土地", "竹林", "矿山", "野果丛"]
+	d.hand.clear()
+	d.deal(g)
+	check(d.play(g, 0, 0) and build_card(g, "伐木场", 4), "build limited forest")
+	g.move_unit(0, 4)
+	var old = d.resource_at(0)
+	old.remaining = 2
+	var next_card = d.resource_deck.front().duplicate()
+	var before_stock = g.stock.duplicate()
+	var before_deck = d.resource_deck.duplicate(true)
+	var preview = g.simulate()
+	check(preview.outputs[0] == {"木材": 2, "灵草": 1} and preview.resource_usage == {0: 2}, "partial last batch with byproduct")
+	check(g.simulate() == preview and old.remaining == 2 and g.stock == before_stock and d.resource_deck == before_deck, "pure preview")
+	g.production.plans[4].paused = true
+	check(g.simulate().resource_usage.is_empty() and not g.end_turn() and old.remaining == 2, "paused site not depleted")
+	g.production.plans[4].paused = false
+	g.production.targets["木材"] = 1
+	check(g.simulate().resource_usage.is_empty(), "inventory target avoids depletion")
+	g.production.targets["木材"] = 0
+	check(g.end_turn() and g.stock == preview.stock, "commit partial batch once")
+	check(old.remaining == 0 and d.discard_pile == [old] and d.resource_deck.size() == 23, "depleted card discarded and replaced")
+	check(d.resource_at(0) == next_card and d.hand[0] == next_card and d.resource_at(0).id != old.id, "normal replacement from top of deck")
+	check(d.sources[0] == -1 and d.links[0] == -1 and g.slots[4] == 0 and g.buildings[4] == "伐木场", "depletion frees source and retains workplace")
+	check(g.simulate().details[4].status == "缺少资源点" and not g.simulate().possible, "unbound collector stops")
+	check(d.play(g, 1, 0) and d.links[0] == 4 and g.slots[4] == 0, "compatible replacement resumes existing worker")
+	var fresh = d.source_card(0)
+	var expected = g.simulate().resource_usage[0]
+	check(g.end_turn() and fresh.remaining == fresh.capacity - expected, "replacement consumed on subsequent turn")
+	check(d.play(g, 3, 1) and d.change_source(g, 4, 1), "switch to another independent forest")
+	check(d.return_source(g, 0) and d.play(g, 1, 0) and d.source_card(0).remaining == fresh.capacity - expected, "return and replay preserves remaining")
+	check(d.change_source(g, 4, 0), "restore original forest")
+	check(g.move_building(4, 17) and d.links[0] == 17 and d.source_card(0).id == fresh.id, "move preserves resource identity")
+
+	# 两张同名牌独立扣量；同一回合可以耗尽多个资源点。
+	g.stock["木材"] = 30
+	check(build_card(g, "伐木场", 5), "another forest")
+	g.move_unit(1, 5)
+	d.source_card(0).remaining = 1
+	d.source_card(1).remaining = 1
+	var a = d.source_card(0).id
+	var b = d.source_card(1).id
+	d.resource_deck.clear()
+	var final = g.simulate()
+	check(final.resource_usage == {0: 1, 1: 1} and final.outputs[0]["木材"] == 2, "independent simultaneous exhaustion")
+	check(g.end_turn() and d.discard_pile.size() == 3, "multiple discarded in a month")
+	check(d.discard_pile[1].id == a and d.discard_pile[2].id == b, "discard exact instances")
+	check(d.resource_at(1).type == "空" and d.resource_at(3).type == "空" and not d.play(g, 1, 0), "empty deck gives no replacement or reuse")
+	check(d.sources.count(-1) == 4 and d.links.count(-1) == 4 and not g.simulate().possible, "no infinite mining after deck empties")
+
+	# 仅当无其他闲置兼容资源时，有限牌堆中优先补抽兼容牌。
+	g = Village.new(164, true)
+	d = g.cards
+	g.terrain = ["松树林", "岩石群", "肥沃土地", "灵草丛", "黏土滩", "矿山", "沃野", "野果丛"]
+	d.hand.clear()
+	d.deal(g)
+	check(d.play(g, 0, 0) and build_card(g, "伐木场", 4), "single wood source")
+	g.move_unit(0, 4)
+	d.source_card(0).remaining = 1
+	d.resource_deck = [d.new_resource(g, "河谷"), d.new_resource(g, "竹林"), d.new_resource(g, "矿山")]
+	var compatible_id = d.resource_deck[1].id
+	check(g.end_turn() and d.resource_at(0).id == compatible_id and d.resource_deck[0].name == "河谷", "safety draw uses finite compatible card")
+	check(d.play(g, 0, 0) and d.links[0] == 4, "safety draw restores extraction")
+
+
 # 不使用商路与蓝图。每个阶段均走基础路线，从空棋盘开始。
 func playthrough(n):
 	var g = Village.new(n, true)
@@ -165,6 +241,22 @@ func playthrough(n):
 	g.move_unit(3, mine)
 	g.production.reserve["木材"] = 2
 	for turn in 120:
+		# 耗尽后主动选择兼容的新资源牌，复用原建筑和岗位。
+		for plot in [forest, farm, mine]:
+			if plot in d.links:
+				continue
+			for slot in d.SITE_COUNT:
+				if d.available(g, slot, g.buildings[plot]):
+					d.change_source(g, plot, slot)
+					break
+			if plot in d.links:
+				continue
+			var free = d.sources.find(-1)
+			for i in d.HELPER:
+				var c = d.resource_at(i)
+				if c.type == "资源" and i not in d.sources and g.buildings[plot] in g.Terrain.SITES[c.name].options:
+					d.play(g, i, free)
+					break
 		if not g.buildings[14] and g.stock["木材"] >= 3:
 			build_card(g, "简易工坊", 14)
 		if not preload("res://tests/route.gd").step(g, farm, mine):
@@ -282,6 +374,7 @@ func run():
 	test_rules()
 	test_logging()
 	test_draw()
+	test_depletion()
 	test_zones()
 	var wins = []
 	for n in 100:

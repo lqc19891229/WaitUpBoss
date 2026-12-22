@@ -65,7 +65,11 @@ func hint(g, i):
 	if b in g.HELPERS:
 		return hint_for_helper(g, b)
 	if g.card_mode and b in g.OPTIONS[0]:
-		return g.site_effect(i) + "  ·  移动保留资源点。点「更换资源」可改用其他空闲资源点。"
+		var slot = g.cards.links.find(i)
+		if slot < 0:
+			return "资源耗尽后停工。放入兼容资源牌，或点「更换资源」接入空闲资源点。"
+		var card = g.cards.source_card(slot)
+		return "储量 %d/%d  ·  %s  ·  点「更换资源」接入空闲资源点。" % [card.remaining, card.capacity, g.site_effect(i)]
 	if not g.card_mode and i < g.MOUNTAIN_SIZE:
 		return "%s  ·  可建%s。拆除或搬迁后保留地形。" % [g.site_effect(i), "、".join(g.options_at(i))]
 	var plan = g.production.plans[i]

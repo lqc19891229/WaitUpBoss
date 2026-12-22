@@ -21,7 +21,7 @@ func rect(i):
 
 func at(g, p):
 	for i in g.cards.hand.size():
-		if rect(i).has_point(p):
+		if g.cards.hand[i].type != "空" and rect(i).has_point(p):
 			return i
 	return -1
 
@@ -69,7 +69,7 @@ func hint(g, index):
 				effect = "  ·  产量 +%d" % site.bonus
 			if site.has("extra"):
 				effect += "  ·  %s +1" % site.extra
-			return "%s  →  %s  →  %s%s  ·  %s" % [c.name, " / ".join(site.options), outputs(g, site), effect, tip]
+			return "%s  ·  储量 %d/%d  →  %s  →  %s%s  ·  %s" % [c.name, c.remaining, c.capacity, " / ".join(site.options), outputs(g, site), effect, tip]
 		"建筑":
 			return "已付 %s，放到高亮的建筑空格。右键点建筑牌可退回全部建材。" % g.material_label(c.cost)
 		"小妖":
@@ -94,14 +94,19 @@ func draw_resource(ui, index, focus):
 	var r = rect(index)
 	var x = r.position.x
 	var y = r.position.y
-	var land = g.cards.hand[index].name
+	var card = g.cards.hand[index]
+	if card.type == "空":
+		ui.box(r, "162f32", 8, "54706a")
+		ui.mid(x + 4, y + 28, 133, "无牌可补抽", 16, ui.MUTE)
+		return
+	var land = card.name
 	var site = g.Terrain.SITES[land]
 	var slot = g.cards.sources.find(index)
 	var tone = ui.GOLD if site.has("bonus") else GREEN
 	var active = index == focus or ui.hovered(r)
-	var label = outputs(g, site)
+	var label = "储量 %d/%d" % [card.remaining, card.capacity]
 	if slot >= 0:
-		label = "已放入 %d 号格" % (slot + 1)
+		label = "资%d · 余%d" % [slot + 1, card.remaining]
 		tone = ui.MUTE
 	ui.box(r, "416456" if active else ("21473f" if slot < 0 else "162f32"), 8, tone, 2 if active else 1)
 	ui.draw_set_transform(Vector2(x + 25, y + 28), 0, Vector2(0.7, 0.7))
@@ -120,7 +125,7 @@ func draw(ui):
 		return
 	var focus = pressed if ui.dragging else selected
 	ui.txt(42, 701, 275, "本局资源牌   ·   已选 %d / 4" % (4 - deck.sources.count(-1)), 19, GREEN, HORIZONTAL_ALIGNMENT_LEFT, true)
-	ui.txt(317, 701, 302, "点选或拖入资源格  ·  金边有加成", 16, ui.MUTE, HORIZONTAL_ALIGNMENT_RIGHT)
+	ui.txt(317, 701, 302, "资源牌堆 %d  ·  废卡堆 %d" % [deck.resource_deck.size(), deck.discard_pile.size()], 16, ui.MUTE, HORIZONTAL_ALIGNMENT_RIGHT)
 	for i in Deck.HELPER:
 		draw_resource(ui, i, focus)
 	for i in [Deck.HELPER, Deck.BUILDING]:

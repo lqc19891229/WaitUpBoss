@@ -10,8 +10,8 @@
 
 | 想修改的内容 | 数据与规则 | 界面 |
 |---|---|---|
-| 地图资源池、可建类型、地形加成 | [terrain.gd](../data/terrain.gd) | [资源手牌与落点提示](../ui/monthly_hand.gd) |
-| 资源格配对、合成扣料、建筑牌退料、帮工 | [monthly_cards.gd](../game/monthly_cards.gd) | [棋盘交互](../ui/main.gd) |
+| 地图资源池、储量、储备牌堆、可建类型、地形加成 | [terrain.gd](../data/terrain.gd) | [资源手牌与落点提示](../ui/monthly_hand.gd) |
+| 资源格配对、储量扣减、废卡堆、补抽、合成扣料、帮工 | [monthly_cards.gd](../game/monthly_cards.gd) | [棋盘交互](../ui/main.gd) |
 | 小妖派遣、床位、招募、月结 | [village.gd](../game/village.gd) | [棋盘与岗位](../ui/main.gd) |
 | 建筑分类、造价、蓝图、等级效果 | [buildings.gd](../data/buildings.gd) | [建筑图鉴](../ui/catalog.gd) · [管理与拆除](../ui/management.gd) |
 | 配方星级、原料、生产预览与结算 | [recipes.gd](../data/recipes.gd) · [production.gd](../game/production.gd) | [配方、库存与口粮](../ui/production_panel.gd) |
@@ -26,9 +26,9 @@
 
 ## 棋盘与结算
 
-卡牌模式下，内部索引 0～3 对应资源区，4～17 对应建筑区。界面为两个区域分别从 1 开始编号。资源牌编号保存在 `cards.sources`，对应的建筑位置保存在 `cards.links`，空位用 `-1` 表示。每次移动、交换、改建或拆除建筑时同步更新关联。图鉴仍按采集、民生、加工分类。
+卡牌模式下，内部索引 0～3 对应资源区，4～17 对应建筑区。界面为两个区域分别从 1 开始编号。资源牌编号保存在 `cards.sources`，对应的建筑位置保存在 `cards.links`，空位用 `-1` 表示。每次移动、交换、改建或拆除建筑时同步更新关联。公开牌位的实例保存在 `cards.resource_cards`，独立的 `id`、`capacity`、`remaining` 标识每张牌；`resource_deck` 与 `discard_pile` 保存剩余储备牌和耗尽牌。图鉴仍按采集、民生、加工分类。
 
-用 `game.category(i)` 获取格中建筑的生产类别。采集与加工分两阶段，阶段内按格号排序。食堂、医馆、住房和任务计数扫描全部建筑。固定地形和旧分区只用于预建村庄的回归测试。
+用 `game.category(i)` 获取格中建筑的生产类别。采集与加工分两阶段，阶段内按格号排序。食堂、医馆、住房和任务计数扫描全部建筑。固定地形和旧分区只用于预建村庄的回归测试。卡牌模式中的 `production.simulate()` 返回 `resource_usage`，试算不改储量，`Village.end_turn()` 在提交当月实际产量后调用 `cards.consume()` 扣量、移入废卡堆并补抽。
 
 ## 局外成长存档
 
@@ -46,7 +46,7 @@ godot --headless --script tests/cards.gd
 godot --headless --script tests/orders.gd
 ```
 
-[卡牌专项测试](../tests/cards.gd) 覆盖开局发牌、两区放牌、资源关联、跨类型换位、民生建筑效果与结算顺序、错误落点、库存扣费和退料、岗位指派、特殊产出与跨月保留。通关测试使用 100 个地图种子，检查每局能否完成五道任务。
+[卡牌专项测试](../tests/cards.gd) 覆盖开局发牌、两区放牌、资源关联、跨类型换位、民生建筑效果与结算顺序、错误落点、库存扣费和退料、岗位指派、特殊产出、跨月保留、末批截断、停工恢复、补抽保底、多点同时耗尽及牌堆抽空。通关测试使用 100 个地图种子，检查每局能否完成五道任务。
 
 ### 按模块验证
 

@@ -1,10 +1,15 @@
 extends RefCounted
 
-# 一局只抽一次资源。四张已选资源按卡号记录，同名牌也能分别放置。
+# 开局翻开 8 张资源；耗尽后从有限牌堆补抽，同名牌也有独立储量。
 const SITE_COUNT = 4
 const HELPER = SITE_COUNT * 2
 const BUILDING = HELPER + 1
 var hand = []
+# 固定的 8 个公开牌位，关联按牌位记录；手牌清空后仍能查看终局棋盘。
+var resource_cards = []
+var resource_deck = []
+var discard_pile = []
+var next_id = 0
 var sources = [-1, -1, -1, -1]
 # 每个资源格至多供一座采集建筑使用，记录其位置，与建筑格编号无关。
 var links = [-1, -1, -1, -1]
@@ -17,13 +22,93 @@ func deal(g):
 		hand.clear()
 		return
 	if hand.is_empty():
+		resource_cards.clear()
+		resource_deck.clear()
+		discard_pile.clear()
+		next_id = 0
 		for land in g.terrain:
-			hand.append({"type": "资源", "name": land})
+			resource_cards.append(new_resource(g, land))
+		hand.assign(resource_cards)
 		hand.append({})
+		var food = "肥沃土地" if g.kinds[1] == 1 else "野果丛"
+		for land in g.Terrain.reserve_deck(g.map_seed, food):
+			resource_deck.append(new_resource(g, land))
 	var rng = RandomNumberGenerator.new()
 	rng.seed = hash(["monthly_helper", g.map_seed, g.turns])
 	var kind = rng.randi_range(0, g.YAO.size() - 1)
 	hand[HELPER] = {"type": "小妖", "name": g.YAO[kind], "kind": kind}
+
+
+func new_resource(g, land):
+	var capacity = g.Terrain.SITES[land].capacity
+	var card = {"type": "资源", "name": land, "id": next_id, "capacity": capacity, "remaining": capacity}
+	next_id += 1
+	return card
+
+
+func resource_at(index):
+	if index < 0 or index >= resource_cards.size():
+		return {}
+	return resource_cards[index]
+
+
+func source_card(slot):
+	if slot < 0 or slot >= SITE_COUNT:
+		return {}
+	return resource_at(sources[slot])
+
+
+# 只在真正执行回合后扣除储量。试算使用独立用量表，重复刷新不耗资源。
+func consume(g, usage):
+	var notes = []
+	# 先同步所有储量，再处理补抽，避免同一回合将要耗尽的牌被当作可用牌。
+	for slot in SITE_COUNT:
+		var amount = usage.get(slot, 0)
+		if amount > 0:
+			source_card(slot).remaining -= amount
+	for slot in SITE_COUNT:
+		if usage.get(slot, 0) <= 0:
+			continue
+		var index = sources[slot]
+		var card = resource_at(index)
+		if card.remaining > 0:
+			continue
+		var building = g.buildings[links[slot]]
+		discard_pile.append(card)
+		sources[slot] = -1
+		links[slot] = -1
+		var replacement = {"type": "空", "name": "", "remaining": 0, "capacity": 0}
+		var note = card.name + "已耗尽"
+		if not resource_deck.is_empty():
+			replacement = draw_replacement(g, building)
+			note += "，补抽" + replacement.name
+		else:
+			note += "，资源牌堆已空"
+		resource_cards[index] = replacement
+		hand[index] = replacement
+		notes.append(note)
+	return "；".join(notes)
+
+
+# 普通情况按预先打乱的牌序补抽。若当前公开牌已没有闲置的兼容资源，
+# 优先从同一有限牌堆抽取首张兼容牌，防止仅因抽牌顺序而断掉基础生产。
+func draw_replacement(g, building):
+	var compatible = false
+	for i in resource_cards.size():
+		var c = resource_cards[i]
+		if c.remaining <= 0 or building not in g.Terrain.SITES[c.name].options:
+			continue
+		var slot = sources.find(i)
+		if slot < 0 or links[slot] < 0:
+			compatible = true
+			break
+	if not compatible:
+		for i in resource_deck.size():
+			if building in g.Terrain.SITES[resource_deck[i].name].options:
+				var card = resource_deck[i]
+				resource_deck.remove_at(i)
+				return card
+	return resource_deck.pop_front()
 
 
 func available(g, slot, b):
@@ -51,7 +136,7 @@ func bind_source(plot, slot):
 
 
 func change_source(g, plot, slot):
-	if g.locked() or plot < SITE_COUNT or plot >= g.BOARD_SIZE or plot not in links:
+	if g.locked() or plot < SITE_COUNT or plot >= g.BOARD_SIZE or g.buildings[plot] not in g.OPTIONS[0]:
 		return false
 	if not available(g, slot, g.buildings[plot]):
 		g.message = "请选择高亮的空闲资源点。"
@@ -68,7 +153,7 @@ func return_source(g, slot):
 	if links[slot] >= 0:
 		g.message = "资源 %d 正供%s使用。请先更换资源、改建或拆除建筑。" % [slot + 1, g.buildings[links[slot]]]
 		return false
-	g.message = "%s 已回到本局资源牌。" % g.terrain[sources[slot]]
+	g.message = "%s 已回到本局资源牌。" % source_card(slot).name
 	sources[slot] = -1
 	return true
 
@@ -130,6 +215,8 @@ func error(g, index, target = -1):
 		return "当前无法出牌。"
 	var c = hand[index]
 	if index < HELPER:
+		if c.type != "资源" or c.remaining <= 0:
+			return "此牌位已空。"
 		if not g.card_mode or target < 0 or target >= SITE_COUNT:
 			return "请选择左侧资源区的空格。"
 		if index in sources:
@@ -158,6 +245,13 @@ func play(g, index, target = -1):
 		sources[target] = index
 		var options = "、".join(g.site(target).options)
 		g.message = "%s 已放入资源格 %d。点建筑区任意空格，可建%s。" % [c.name, target + 1, options]
+		# 兼容的停工采集建筑可直接复用，原有岗位、等级与配方不变。
+		for plot in range(SITE_COUNT, g.BOARD_SIZE):
+			if plot not in links and g.buildings[plot] in g.site(target).options:
+				bind_source(plot, target)
+				g.active.clear()
+				g.message = "%s 已接入%s，储量 %d。" % [c.name, g.buildings[plot], c.remaining]
+				break
 	else:
 		guest_plot = target
 		g.message = "%s 本月在%s帮工，右键可召回。" % [c.name, g.buildings[target]]
