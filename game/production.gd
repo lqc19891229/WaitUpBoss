@@ -265,7 +265,7 @@ func simulate(game):
 					reasons[key] = "缺少资源点"
 				details[i] = {"status": "缺少资源点", "key": "", "amount": 0, "extra": "", "reasons": reasons}
 				continue
-		var bonus = game.worker_bonus(i) + game.site_bonus(i)
+		var bonus = game.worker_bonus(i) + game.site_bonus(i) + game.morale_bonus(i)
 		bonus += game.output_bonus(game.buildings[i], calendar)
 		var step = plan_step(stock, i, game.tiers[i], bonus, game.worker_kind(i) >= 0, meals, calendar.weather, sharing, wood_floor)
 		step.extra = ""
@@ -289,6 +289,7 @@ func simulate(game):
 			step.extra = extra
 	var possible = gathered or not fired.is_empty()
 	var needs = upkeep(game, stock, possible, calendar.fuel, meals)
+	var morale = game.morale.evaluate(game, stock, needs, calendar, possible)
 	var delta = {}
 	var terms = []
 	for key in stock:
@@ -304,6 +305,7 @@ func simulate(game):
 		"delta": delta,
 		"possible": possible,
 		"needs": needs,
+		"morale": morale,
 		"details": details,
 		"outputs": yields,
 		"resource_usage": resource_usage,

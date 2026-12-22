@@ -41,9 +41,9 @@ func draw_cards(ui):
 	var stage = orders.completed.size()
 	if g.finished():
 		ui.box(Rect2(270, 510, 722, 165), "243d40", 13, ui.GOLD)
-		ui.mid(282, 552, 698, "万妖谷  ·  " + ("大王归来" if g.won() else "未能渡过天劫"), 28, ui.GOLD, true)
-		ui.mid(282, 595, 698, "历时 %d 个月   ·   完成 %d 道任务" % [g.turns, stage], 19)
-		var text = "、".join(orders.completed) if stage else "重新开局，选择第一道任务。"
+		ui.mid(282, 552, 698, "万妖谷  ·  " + ("大王归来" if g.won() else "妖村覆灭"), 28, ui.GOLD, true)
+		ui.mid(282, 595, 698, "历时 %d 个月   ·   任务 %d  +  民心 %d" % [g.turns, stage, g.morale.points], 19)
+		var text = "、".join(orders.completed) if stage else ("民心得胜，大王归来。" if g.won() else "重新开局，选择第一道任务。")
 		ui.mid(282, 637, 698, text, 18, ui.MUTE)
 		return
 	for j in 2:
@@ -77,23 +77,24 @@ func draw_cards(ui):
 func draw_progress(ui):
 	var g = ui.game
 	var orders = g.orders
-	var done = orders.completed.size()
+	var tasks = orders.completed.size()
+	var done = g.victory_progress()
 	var x = 1210
 	ui.box(Rect2(x, 267, 354, 412), "1e4142", 16, "816f4d")
 	ui.tower(x, 267, done, g.alert.stage())
-	ui.mid(x, 416, 354, "大王任务   ·   %d / %d" % [done, orders.goal], 24, ui.GOLD, true)
+	ui.mid(x, 416, 354, "通关进度   ·   %d / %d" % [done, orders.goal], 24, ui.GOLD, true)
 	for j in orders.goal:
-		ui.box(Rect2(x + 24 + 62 * j, 440, 57, 10), ui.GOLD if j < done else ui.INK, 5)
-	var note = "左侧两道任务任选其一"
+		ui.box(Rect2(x + 24 + 62 * j, 440, 57, 10), ui.GOLD if j < tasks else (ui.GREEN if j < done else ui.INK), 5)
+	var note = "任务 %d  + 民心 %d" % [tasks, g.morale.points]
 	if g.finished():
 		note = "本局通关  ·  大王归来" if g.won() else "本局结束  ·  妖村覆灭"
 	elif orders.selected >= 0:
-		note = orders.current().name + ("  ·  点击任务卡提交" if orders.ready(g) else "  ·  进行中")
+		note = "任务 %d  + 民心 %d" % [tasks, g.morale.points] + ("  ·  可提交" if orders.ready(g) else "")
 	ui.mid(x + 12, 472, 330, note, 20, ui.PAPER, true)
-	var hint = "完成本轮任务即可通关"
+	var hint = "再得 1 点任务或民心进度即可通关"
 	if done < orders.goal - 1:
 		var entering = g.kinds.size() < g.pop_limit()
-		var gain = g.Alert.ORDERS[done] + int(entering)
+		var gain = g.Alert.ORDERS[tasks] + int(entering)
 		hint = "伙伴入村" if entering else "伙伴等候"
 		if not g.alert.besieged():
 			hint += "  ·  触发天劫" if g.alert.value + gain >= g.Alert.LIMIT else "  ·  共增 %d 警戒" % gain

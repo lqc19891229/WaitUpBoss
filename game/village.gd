@@ -29,6 +29,7 @@ const ROWS = Buildings.ROWS
 const OPTIONS = Buildings.OPTIONS
 const Recipes = preload("res://data/recipes.gd")
 const Production = preload("res://game/production.gd")
+const Morale = preload("res://game/morale.gd")
 const BEDS = [2, 4, 6]
 const PICKS = [2, 3, 3]
 const Orders = preload("res://game/orders.gd")
@@ -66,6 +67,7 @@ var forecast_alerts = {0: 0, 1: 0}
 var message = ""
 var active = []
 var production
+var morale = Morale.new()
 var trade
 var card_mode = false
 var cards = Cards.new()
@@ -217,12 +219,23 @@ func site_label(i):
 	return text
 
 
+func victory_progress():
+	return mini(orders.goal, orders.completed.size() + morale.points)
+
+
 func won():
-	return orders.completed.size() == orders.goal
+	return victory_progress() >= orders.goal
 
 
 func final_ready(preview = null):
-	return orders.completed.size() == orders.goal - 1 and orders.ready(self, preview)
+	var total = victory_progress()
+	if preview != null:
+		total = orders.completed.size() + preview.morale.points
+		if total >= orders.goal:
+			return true
+		if card_mode and kinds.size() <= preview.morale.departures.size():
+			return false
+	return total == orders.goal - 1 and orders.ready(self, preview)
 
 
 func deadline_reached():
@@ -230,7 +243,7 @@ func deadline_reached():
 
 
 func lost():
-	return deadline_reached() and not won() and not final_ready()
+	return not won() and ((card_mode and kinds.is_empty()) or (deadline_reached() and not final_ready()))
 
 
 func finished():
@@ -239,7 +252,7 @@ func finished():
 
 # 最后一月仅允许提交已达标的最终任务。
 func locked():
-	return won() or deadline_reached()
+	return won() or deadline_reached() or (card_mode and kinds.is_empty())
 
 
 func hide_error(method):
@@ -314,6 +327,10 @@ func worker_bonus(i):
 
 
 # 食堂每月把有限份熟食分给两只小妖。多座食堂的份数相加。
+func morale_bonus(i):
+	return morale.bonus(worker_kind(i)) if card_mode and slots[i] >= 0 else 0
+
+
 func shared_meals():
 	var total = 0
 	for i in BOARD_SIZE:
@@ -633,6 +650,22 @@ func add_unit(kind):
 	kinds.append(kind)
 
 
+func remove_unit(id):
+	# 倒序删除并重编号，所有岗位与手牌继续指向正确的小妖。
+	if id < 0 or id >= kinds.size():
+		return
+	kinds.remove_at(id)
+	hand.erase(id)
+	for j in hand.size():
+		if hand[j] > id:
+			hand[j] -= 1
+	for j in slots.size():
+		if slots[j] == id:
+			slots[j] = -1
+		elif slots[j] > id:
+			slots[j] -= 1
+
+
 func settle_waiting():
 	while not locked() and waiting and kinds.size() < pop_limit():
 		var kind = waiting.pop_front()
@@ -720,6 +753,7 @@ func end_turn():
 	stock = result.stock
 	var depletion = cards.consume(self, result.resource_usage) if card_mode else ""
 	active = result.active
+	var leaving = morale.commit(self, result.morale) if card_mode else []
 	turns += 1
 	trade.after_month(turns)
 	if result.alert_gain:
@@ -741,9 +775,17 @@ func end_turn():
 		message += "  ·  %s到访，仅留本月" % trade.merchant
 	if depletion:
 		message = depletion + "  |  " + message
+	if result.morale.earned:
+		message += "  ·  民心通关进度 +%d" % result.morale.earned
+	if leaving:
+		message += "  ·  %s因士气低落离村" % "、".join(leaving)
+		settle_waiting()
 	cards.deal(self)
-	if lost():
-		message = "妖村未能渡过天劫，完成了 %d 道任务。" % orders.completed.size()
+	if won():
+		profile.record_win()
+		message = "大王归来！任务 %d + 民心 %d，历时 %d 个月。" % [orders.completed.size(), morale.points, turns]
+	elif lost():
+		message = ("小妖全部离村，妖村覆灭。" if kinds.is_empty() else "妖村未能渡过天劫。") + " 通关进度 %d/%d" % [victory_progress(), orders.goal]
 	elif deadline_reached():
 		message = "最后的任务已达成，点击任务卡接大王回家！"
 	return true

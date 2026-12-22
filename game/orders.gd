@@ -48,7 +48,7 @@ func count(g, order, key, preview = null):
 				"三级建筑":
 					return g.tiers.count(2)
 				"常驻小妖":
-					return g.kinds.size()
+					return g.kinds.size() - (preview.morale.departures.size() if preview != null else 0)
 			return g.buildings.count(key)
 		"交付":
 			var inventory = g.stock if preview == null else preview.stock
@@ -99,7 +99,7 @@ func claim(g):
 	progress.clear()
 	if g.won():
 		g.cards.deal(g)
-		g.message = "大王归来！共用 %d 个月完成全部任务。" % g.turns
+		g.message = "大王归来！任务 %d + 民心 %d，历时 %d 个月。" % [completed.size(), g.morale.points, g.turns]
 		g.profile.record_win()
 	else:
 		g.alert.record("任务", g.Alert.ORDERS[completed.size() - 1], g.turns)

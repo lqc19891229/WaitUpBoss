@@ -15,6 +15,7 @@
 | 小妖派遣、床位、招募、月结 | [village.gd](../game/village.gd) | [棋盘与岗位](../ui/main.gd) |
 | 建筑分类、造价、随机卡售价、等级效果 | [buildings.gd](../data/buildings.gd) | [建筑图鉴](../ui/catalog.gd) · [管理与拆除](../ui/management.gd) |
 | 配方星级、原料、生产预览与结算 | [recipes.gd](../data/recipes.gd) · [production.gd](../game/production.gd) | [配方、库存与口粮](../ui/production_panel.gd) |
+| 士气、民心、偏好物资与离村 | [morale.gd](../game/morale.gd) · [village.gd](../game/village.gd) | [士气面板](../ui/production_panel.gd) |
 | 任务池、进度、交付与通关 | [任务配置](../data/orders.gd) · [任务结算](../game/orders.gd) | [任务卡](../ui/orders_panel.gd) |
 | 大王能力、胜场和本机存档 | [king_profile.gd](../game/king_profile.gd) | [能力面板](../ui/orders_panel.gd) |
 | 商人偏好、货单、定价、随机建筑卡轮换 | [trade.gd](../game/trade.gd) | [商路](../ui/trade_panel.gd) |
@@ -42,16 +43,18 @@
 
 ```sh
 godot --headless --quit-after 6
+godot --headless --script tests/morale.gd
 godot --headless --script tests/cards.gd
 godot --headless --script tests/orders.gd
 ```
 
-[卡牌专项测试](../tests/cards.gd) 覆盖开局发牌、两区放牌、资源关联、跨类型换位、民生建筑效果与结算顺序、错误落点、库存扣费和退料、岗位指派、特殊产出、跨月保留、末批截断、停工恢复、补抽保底、多点同时耗尽及牌堆抽空。通关测试使用 100 个地图种子，检查每局能否完成五道任务。
+[卡牌专项测试](../tests/cards.gd) 覆盖开局发牌、两区放牌、资源关联、跨类型换位、民生建筑效果与结算顺序、错误落点、库存扣费和退料、岗位指派、特殊产出、跨月保留、末批截断、停工恢复、补抽保底、多点同时耗尽及牌堆抽空。通关测试使用 100 个地图种子，检查每局能否凑足五点通关进度。卡牌局启用士气，旧预建村庄模式保留原经济规则，便于回归比较。
 
 ### 按模块验证
 
 | 测试脚本 | 验证内容 |
 |---|---|
+| [morale.gd](../tests/morale.gd) | 士气加减产、结算纯试算、偏好库存保护、离村编号清理、民心与混合通关、局外胜场及界面 |
 | [orders.gd](../tests/orders.gd) | 任务抽选、改接、连续月份、交付扣费、胜场存档与跨局能力 |
 | [play.gd](../tests/play.gd) | 村庄基础操作、生产与任务流程 |
 | [production.gd](../tests/production.gd) | 配方切换、生产目标、库存保护、口粮与短缺 |
@@ -71,7 +74,7 @@ godot --headless --script tests/orders.gd
 
 ```bash
 (
-  for suite in cards orders play production buildings catalog terrain trade basic seasons weather alert battle; do
+  for suite in morale cards orders play production buildings catalog terrain trade basic seasons weather alert battle; do
     godot --headless --script "tests/${suite}.gd" || exit 1
   done
 )

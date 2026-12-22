@@ -72,7 +72,7 @@ func draw(ui):
 	ui.line(364, 506, 1236, 506, "47655e")
 	if a.besieged():
 		ui.mid(360, 557, 880, "九重天劫  ·  剩余 %d 个月" % a.left(g.turns), 30, tone, true)
-		ui.mid(360, 619, 880, "还需完成 %d 道大王任务" % (g.orders.goal - g.orders.completed.size()), 24)
+		ui.mid(360, 619, 880, "还需获得 %d 点通关进度" % (g.orders.goal - g.victory_progress()), 24)
 		ui.mid(360, 695, 880, "天劫期间无法隐匿。最后一个月结算后，只能提交已达标的最终任务。", 19, ui.MUTE)
 		return
 	var reason = a.hide_error(g.calendar().year)

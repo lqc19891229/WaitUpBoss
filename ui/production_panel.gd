@@ -46,6 +46,8 @@ func draw(ui):
 		calendar(ui)
 	elif ui.dialog == "upkeep":
 		upkeep(ui)
+	elif ui.dialog == "morale":
+		morale_panel(ui)
 	else:
 		workshop(ui)
 	ui.line(248, 731, 1352, 731, "47655e")
@@ -214,12 +216,49 @@ func upkeep(ui):
 	if not forecast.possible:
 		upcoming = "暂无产出，不推进回合、不消耗物资"
 	ui.txt(258, 570, 1080, now + "    →    " + upcoming, 21, warn if n.next_penalty else JADE)
-	ui.txt(258, 607, 1080, "缺口粮、缺燃料各使下回合工坊每批减产 1，最低产 1。补足后下一回合恢复。采集建筑不受短缺影响。", 18, CREAM)
+	ui.txt(258, 607, 1080, "缺口粮、缺燃料各使下回合工坊每批减产 1，最低产 1。补足后下一回合恢复。采集不受短缺直接影响，但受长期士气影响。", 18, CREAM)
 	ui.txt(258, 646, 1080, "开工前库存低于下列数值时暂停对应建筑。0 表示不限，无稻田的村庄建议保持粮食不限。", 17, MUTE)
 	ui.txt(258, 693, 245, "酿酒  ·  粮食低于", 19, GOLD)
 	stepper(ui, 489, 693, prod.stop_below["粮食"], "threshold", "粮食")
 	ui.txt(830, 693, 245, "工坊  ·  木材低于", 19, GOLD)
 	stepper(ui, 1080, 693, prod.stop_below["木材"], "threshold", "木材")
+
+
+func morale_panel(ui):
+	var g = ui.game
+	var forecast = g.simulate()
+	var m = forecast.morale
+	var state = g.morale
+	ui.txt(257, 116, 610, "小妖士气  /  安居与民心", 31, GOLD, HORIZONTAL_ALIGNMENT_LEFT, true)
+	button(ui, Rect2(1090, 94, 252, 44), "口粮与篝火  ›", ["upkeep"])
+	var total = "任务 %d + 民心 %d = 通关 %d/%d" % [g.orders.completed.size(), state.points, g.victory_progress(), g.orders.goal]
+	ui.txt(258, 157, 560, total, 20, GOLD, HORIZONTAL_ALIGNMENT_LEFT, true)
+	ui.txt(815, 157, 530, "民心积累 %d/%d  ·  本月 +%d" % [state.goodwill, state.threshold(), m.gain], 19, JADE, HORIZONTAL_ALIGNMENT_RIGHT)
+	ui.txt(258, 190, 1085, "每个士气 ≥85 的在村种族每月贡献 1 民心；首次 8 点兑换通关进度 +1，此后门槛每次 +2。", 17, MUTE)
+	for j in m.groups.size():
+		var row = m.groups[j]
+		var k = row.kind
+		var y = 231 + j * 59
+		var tone = JADE if row.next >= state.HIGH else ("ffac85" if row.next < state.LOW else CREAM)
+		ui.box(Rect2(248, y - 23, 1104, 55), DARK, 8, tone if row.departing else "47655e")
+		ui.portrait(275, y + 4, k, 19)
+		ui.txt(303, y - 7, 134, g.YAO[k], 19, CREAM, HORIZONTAL_ALIGNMENT_LEFT, true)
+		ui.txt(303, y + 14, 134, "%d 只" % row.count, 15, MUTE)
+		ui.txt(438, y - 7, 148, "%d → %d" % [row.now, row.next], 24, tone, HORIZONTAL_ALIGNMENT_LEFT, true)
+		ui.box(Rect2(440, y + 14, 125, 7), "294946", 3)
+		if row.next:
+			ui.box(Rect2(440, y + 14, 125 * row.next / 100.0, 7), tone, 3)
+		var status = "离村 1 只" if row.departing else ("低落 %d/%d 月" % [row.streak, state.LEAVE_MONTHS] if row.next <= state.CRITICAL else ("民心 +1" if row.next >= state.HIGH else "目标 %d" % row.target))
+		ui.txt(583, y - 7, 170, status if forecast.possible else "未结算", 18, tone)
+		ui.txt(583, y + 14, 442, "饱腹%+d  温暖%+d  熟食+%d  住房+%d  专长+%d  天气%+d" % [row.food, row.warmth, row.cooked, row.housing, row.work, row.weather], 14, MUTE)
+		ui.txt(1018, y - 7, 170, "%s %d/%d · +%d" % [row.favor, row.supplied, row.count, row.preference], 16, JADE if row.supplied else MUTE)
+		if not g.locked():
+			button(ui, Rect2(1191, y - 17, 145, 42), "已供应" if state.supply[k] else "供应偏好", ["favor", k], state.supply[k])
+		else:
+			ui.mid(1191, y + 4, 145, "本局已结束", 16, MUTE)
+	if m.groups.is_empty():
+		ui.mid(248, 400, 1104, "当前没有常驻小妖。", 24, MUTE)
+	ui.txt(258, 707, 1088, "士气 ≥85 每批 +1；低于30 每批 −1；≤18 连续3月，1只该族离村。犒赏优先留足口粮、燃料及保留库存。", 17, MUTE)
 
 
 func workshop(ui):
@@ -231,6 +270,7 @@ func workshop(ui):
 	var simulation = g.simulate()
 	var step = simulation.details[i]
 	var bonus = g.worker_bonus(i)
+	var mood = g.morale_bonus(i)
 	var b = g.buildings[i]
 	var staff = g.worker_label(i)
 	ui.txt(
@@ -250,7 +290,8 @@ func workshop(ui):
 		(
 			"工位  "
 			+ staff
-			+ ("  ·  专长产量 +1" if bonus else "")
+			+ ("  ·  专长 +1" if bonus else "")
+			+ ("  ·  士气 %+d" % mood if mood else "")
 			+ "    |    "
 			+ ("已暂停" if plan.paused else ("指定 " + plan.fixed if plan.fixed else "自动择优"))
 		),
@@ -293,7 +334,7 @@ func workshop(ui):
 		ui.txt(305, y, 96, key, 19, CREAM, HORIZONTAL_ALIGNMENT_LEFT, true)
 		var weather = Recipes.weather_bonus(key, simulation.calendar.weather)
 		var cut = prod.penalty if row > 0 else 0
-		var formula = Recipes.label(key, g.tiers[i], bonus + g.site_bonus(i) + adjustment + weather - cut)
+		var formula = Recipes.label(key, g.tiers[i], bonus + mood + g.site_bonus(i) + adjustment + weather - cut)
 		if g.extra_product(i):
 			formula += " + 1灵草"
 		ui.txt(404, y, 288, formula, 17, CREAM)
@@ -358,6 +399,9 @@ func execute(ui, action):
 			ui.show_panel(action[0])
 		"trade":
 			ui.market.open(ui)
+		"favor":
+			if not ui.game.locked():
+				ui.game.morale.supply[action[1]] = not ui.game.morale.supply[action[1]]
 		"food":
 			prod.edible[action[1]] = not prod.edible[action[1]]
 		"protect":

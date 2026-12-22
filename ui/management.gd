@@ -104,14 +104,14 @@ func draw(ui):
 	var kind = g.worker_kind(i)
 	if kind >= 0:
 		ui.portrait(881, top + 55, kind, 28)
-		resident = g.worker_label(i) + ("  ·  专长生效" if bonus else "")
+		resident = g.worker_label(i) + ("  ·  专长生效" if bonus else "") + ("  ·  士气 %+d" % g.morale_bonus(i) if g.morale_bonus(i) else "")
 	ui.txt(927, top + 55, 270, resident, 20, JADE if bonus else ui.MUTE)
 	ui.line(278, top + 107, 1322, top + 107, "47655e")
 	ui.txt(297, top + 132, 170, "生产配方" if b in Recipes.BUILDINGS else "建筑功能", 18, ui.MUTE)
 	ui.txt(493, top + 132, 360, "上一级  ·  2 级" if full else "当前  ·  %d 级" % (left + 1), 18, ui.MUTE)
 	ui.txt(927, top + 132, 376, "当前  ·  已满级" if full else "升级后  ·  %d 级" % (right + 1), 18, JADE)
 	var keys = Recipes.BUILDINGS.get(b, [b])
-	var total = bonus + g.site_bonus(i)
+	var total = bonus + g.site_bonus(i) + g.morale_bonus(i)
 	var extra = " + 1灵草" if g.extra_product(i) else ""
 	for j in keys.size():
 		var key = keys[j]

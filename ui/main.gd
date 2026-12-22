@@ -17,6 +17,7 @@ const PAGE_LEFT = Rect2(1300, 692, 64, 48)
 const PAGE_RIGHT = Rect2(1465, 692, 64, 48)
 const PAGE_SIZE = 8
 const INVENTORY = Rect2(36, 65, 108, 32)
+const MORALE_ENTRY = Rect2(1004, 633, 188, 42)
 var monthly = preload("res://ui/monthly_hand.gd").new()
 var catalog = preload("res://ui/catalog.gd").new()
 var market = preload("res://ui/trade_panel.gd").new()
@@ -63,7 +64,7 @@ func _process(delta):
 
 
 func row_summary(row):
-	return Rect2(1004, 510, 188, 165) if row == 1 else Rect2()
+	return Rect2(1004, 510, 188, 118) if row == 1 else Rect2()
 
 
 func tile(i):
@@ -387,7 +388,7 @@ func click(p):
 		elif CANCEL.has_point(p):
 			dismiss()
 		return
-	if dialog in ["production", "inventory", "upkeep", "calendar"]:
+	if dialog in ["production", "inventory", "upkeep", "calendar", "morale"]:
 		panel.click(self, p)
 		return
 	if dialog == "demolish":
@@ -425,6 +426,9 @@ func click(p):
 	if RESET.has_point(p) or (game.finished() and END_TURN.has_point(p)):
 		clear_selection()
 		dialog = "reset"
+		return
+	if game.card_mode and MORALE_ENTRY.has_point(p):
+		show_panel("morale")
 		return
 	if orders_panel.click(self, p) or game.locked():
 		return
@@ -628,7 +632,7 @@ func _draw():
 		watch.draw(self)
 	elif dialog in ["last_month", "defeat"]:
 		draw_calamity(preview)
-	elif dialog in ["production", "inventory", "upkeep", "calendar"]:
+	elif dialog in ["production", "inventory", "upkeep", "calendar", "morale"]:
 		panel.draw(self)
 	elif dialog == "manage":
 		management.draw(self)
@@ -773,12 +777,16 @@ func draw_grid(preview):
 	var n = preview.needs
 	var pos = row_summary(1).position
 	box(row_summary(1), "304c48" if hovered(row_summary(1)) else "19383c", 12, "71897a")
-	mid(pos.x, pos.y + 23, 188, "口粮与篝火", 18, GOLD, true)
-	symbol(pos.x + 42, pos.y + 65, "熟食")
-	mid(pos.x + 65, pos.y + 65, 100, "%d / %d" % [n.fed, n.need], 18, PAPER if n.fed == n.need else "ffae86")
-	symbol(pos.x + 42, pos.y + 104, "木炭")
-	mid(pos.x + 65, pos.y + 104, 100, "%d / %d" % [n.fuel, n.due], 18, PAPER if n.fuel == n.due else "ffae86")
-	mid(pos.x, pos.y + 142, 188, "调整用量  ›", 16, MUTE)
+	mid(pos.x, pos.y + 18, 188, "口粮与篝火  ›", 17, GOLD, true)
+	symbol(pos.x + 42, pos.y + 50, "熟食")
+	mid(pos.x + 65, pos.y + 50, 100, "%d / %d" % [n.fed, n.need], 18, PAPER if n.fed == n.need else "ffae86")
+	symbol(pos.x + 42, pos.y + 88, "木炭")
+	mid(pos.x + 65, pos.y + 88, 100, "%d / %d" % [n.fuel, n.due], 18, PAPER if n.fuel == n.due else "ffae86")
+	if game.card_mode:
+		var score = game.morale.average(game)
+		var tint = "ffac85" if score < game.Morale.LOW else (GREEN if score >= game.Morale.HIGH else GOLD)
+		box(MORALE_ENTRY, "345c54" if hovered(MORALE_ENTRY) else "213e3e", 9, tint)
+		mid(MORALE_ENTRY.position.x, MORALE_ENTRY.get_center().y, MORALE_ENTRY.size.x, "小妖士气 %d  ›" % score, 18, tint, true)
 
 
 func draw_calamity(preview):
@@ -786,11 +794,11 @@ func draw_calamity(preview):
 	draw_rect(Rect2(0, 0, 1600, 900), Color("091c22de"))
 	box(Rect2(467, 282, 666, 305), "402e32", 20, "ef9479", 2)
 	mid(480, 340, 640, "妖村覆灭" if lost else "九重天劫  ·  最后一个月", 34, GOLD, true)
-	var note = "按当前安排，结算后无法完成最后一道任务，妖村将失守。"
+	var note = "按当前安排，结算后无法达到通关进度，妖村将失守。"
 	if lost:
-		note = "%s，妖村未能渡过天劫。完成 %d / %d 道任务。" % [game.calendar().date, game.orders.completed.size(), game.orders.goal]
+		note = ("小妖全部离村。" if game.kinds.is_empty() else "%s，妖村未能渡过天劫。" % game.calendar().date) + " 通关进度 %d / %d。" % [game.victory_progress(), game.orders.goal]
 	mid(492, 400, 616, note, 20, PAPER)
-	var hint = "可返回棋盘，先提交任务或调整生产。" if not lost else "下次可在警戒达到 100 前隐匿妖气，争取更多时间。"
+	var hint = "可返回棋盘，提交任务或调整生产及士气供应。" if not lost else "下次可在警戒达到 100 前隐匿妖气，争取更多时间。"
 	mid(492, 440, 616, hint, 17, MUTE)
 	box(CANCEL, "34585b" if CANCEL.has_point(pointer) else INK)
 	box(CONFIRM, PAPER if CONFIRM.has_point(pointer) else GOLD)
@@ -814,7 +822,7 @@ func draw_orders(preview):
 	box(END_TURN, (PAPER if hovered(END_TURN) else GOLD) if preview.possible else "294946", 12, GOLD)
 	var end_label = "结束回合"
 	if game.alert.besieged():
-		end_label += "  ·  还差 %d 道任务" % (game.orders.goal - game.orders.completed.size())
+		end_label += "  ·  还差 %d 进度" % (game.orders.goal - game.victory_progress())
 	elif preview.alert_gain and game.alert.value + preview.alert_gain == game.Alert.LIMIT:
 		end_label += "  ·  触发天劫"
 	elif preview.possible:
@@ -840,6 +848,11 @@ func draw_orders(preview):
 			missing.append("缺 %d 热力" % (n.due - n.fuel))
 		summary = "、".join(missing) + "  ·  下回合每批 −%d" % n.next_penalty
 		tint = "883a26"
+	if preview.morale.departures:
+		summary = "警告：%d 只小妖预计离村" % preview.morale.departures.size()
+		tint = "883a26"
+	elif preview.morale.earned:
+		summary = "本月预计获得民心进度 +%d" % preview.morale.earned
 	mid(x, 643, 354, summary, 16, tint)
 
 
@@ -851,7 +864,7 @@ func draw_hand():
 	if moving >= 0:
 		info = "移动「%s」 ·  点建筑交换位置，或点空格搬迁。资源关联与岗位保留。Esc 取消。" % game.buildings[moving]
 	if selected >= 0:
-		info = Village.YAO[game.kinds[selected]] + "  ·  点建筑指派岗位，点手牌区空白处召回。"
+		info = Village.YAO[game.kinds[selected]] + "  ·  士气 %d" % game.morale.values[game.kinds[selected]] + "  ·  点建筑指派岗位，点手牌区空白处召回。"
 	if not dialog and moving < 0 and not game.locked():
 		var index = monthly.pressed if dragging else monthly.selected
 		if index < 0:
@@ -893,12 +906,12 @@ func draw_hand():
 			var y = r.position.y
 			portrait(x + 29, y + 29, id, 20)
 			mid(x + 52, y + 17, 89, Village.YAO[id], 18, INK, true)
-			mid(x + 52, y + 40, 89, Village.JOB[id] + " +1", 15, INK)
+			mid(x + 52, y + 40, 89, "士气 %d" % game.morale.values[id] if game.card_mode else Village.JOB[id] + " +1", 15, INK)
 		else:
 			portrait(x + 72, 791, id, 25)
 			mid(x + 3, 829, 139, Village.YAO[id], 19, INK, true)
 			box(Rect2(x + 6, 844, 133, 27), INK, 6)
-			mid(x + 6, 857, 133, Village.JOB[id] + " +1", 16, tone)
+			mid(x + 6, 857, 133, ("%s +1 · %d" % [Village.JOB[id], game.morale.values[id]]) if game.card_mode else Village.JOB[id] + " +1", 14, tone)
 
 
 func draw_dialog():
