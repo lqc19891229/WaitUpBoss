@@ -2,7 +2,7 @@
 
 一款用 Godot 制作的回合制妖村经营游戏。每局先翻开万妖谷的 **8 张资源牌**，从中挑选最多 4 处同时开发。你要根据这张地图的物产，建起能养活小妖的村庄，完成 **5 道大王任务**，接大王回家。每次通关都计入局外成长。
 
-[下载源码 ZIP](https://github.com/lqc19891229/WaitUpBoss/archive/refs/heads/feature/king-orders.zip) · [玩法手册](docs/guide.md) · [开发与测试](docs/development.md)
+[下载源码 ZIP](https://github.com/lqc19891229/WaitUpBoss/archive/refs/heads/main.zip) · [玩法手册](docs/guide.md) · [开发与测试](docs/development.md)
 
 ## 启动游戏
 
